@@ -96,3 +96,17 @@ def test_stats_wrapped_refresh(tmp_path, monkeypatch):
     texts = [lbl.text() for lbl in page.wrapped_tiles[0].findChildren(QLabel)]
     assert "Elden Ring" in texts
     page.close()
+
+
+def test_detect_longshot_prefers_launcher(tmp_path, monkeypatch):
+    from umbral.detect import detect_longshot
+    from umbral.index import FileIndex
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    launcher = tmp_path / "LongshotLauncher.exe"
+    launcher.write_bytes(b"MZ" + b"\x00" * 64)
+    game_exe = tmp_path / "Longshot.exe"
+    game_exe.write_bytes(b"MZ" + b"\x00" * 6_000_000)
+    emu = detect_longshot({}, FileIndex(), candidates=[game_exe, launcher])
+    assert emu.found is True
+    assert emu.executable == str(launcher)

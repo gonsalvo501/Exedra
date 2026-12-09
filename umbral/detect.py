@@ -238,6 +238,18 @@ def detect_longshot(
             )
         return _make_emulator(profile, forced)
 
+    found_launchers = [path for path in (candidates or []) if path.name.lower() == "longshotlauncher.exe"]
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            launcher_cand = Path(local_app) / "Programs" / "LongshotLauncher" / "LongshotLauncher.exe"
+            if launcher_cand.is_file() and launcher_cand not in found_launchers:
+                found_launchers.insert(0, launcher_cand)
+    if not found_launchers:
+        found_launchers = _find_named(index, ["longshotlauncher.exe"], max_depth=8, limit=20)
+    if found_launchers:
+        return _make_emulator(profile, found_launchers[0], "")
+
     found = [path for path in (candidates or []) if path.name.lower() == "longshot.exe"]
     if os.name == "nt":
         local_app = os.environ.get("LOCALAPPDATA", "")

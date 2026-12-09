@@ -191,6 +191,14 @@ class Store:
             ):
                 game.working_dir = str(Path(game.executable).parent.parent)
                 changed = True
+            if game.id == "ports-ocarina-of-time-longshot" and os.name == "nt":
+                local_app = os.environ.get("LOCALAPPDATA", "")
+                launcher_exe = Path(local_app) / "Programs" / "LongshotLauncher" / "LongshotLauncher.exe" if local_app else None
+                if launcher_exe is not None and launcher_exe.is_file() and game.executable != str(launcher_exe):
+                    game.executable = str(launcher_exe)
+                    game.working_dir = str(launcher_exe.parent)
+                    game.arguments = []
+                    changed = True
             if game.cover and not Path(game.cover).is_file():
                 migrated_cover = covers_dir() / Path(game.cover).name
                 if migrated_cover.is_file():
