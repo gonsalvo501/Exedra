@@ -4,8 +4,10 @@ import io
 import math
 import os
 import struct
+import tempfile
 import wave
 from functools import lru_cache
+from pathlib import Path
 
 try:
     import winsound
@@ -32,7 +34,7 @@ def _render_wav(samples: list[float], sample_rate: int = 22050) -> bytes:
         wf.setframerate(sample_rate)
         pcm = bytearray()
         for s in samples:
-            clamped = max(-1.0, min(1.0, s))
+            clamped = max(-1.0, min(1.0, s * 4.5))
             pcm.extend(struct.pack("<h", int(clamped * 32767)))
         wf.writeframes(bytes(pcm))
     return buf.getvalue()
@@ -135,8 +137,20 @@ def _build_sound(kind: str) -> bytes:
     return b""
 
 
+_QT_EFFECTS: dict[str, object] = {}
+
+
+def _wav_file_for(kind: str, wav: bytes) -> Path:
+    folder = Path(tempfile.gettempdir()) / "umbral_sfx"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{kind}_v2.wav"
+    if not target.is_file() or target.stat().st_size != len(wav):
+        target.write_bytes(wav)
+    return target
+
+
 def play_ui_sound(kind: str) -> None:
-    if not _SOUNDS_ENABLED or winsound is None:
+    if not _SOUNDS_ENABLED:
         return
     if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
         return
@@ -144,9 +158,30 @@ def play_ui_sound(kind: str) -> None:
     if not wav:
         return
     try:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtMultimedia import QSoundEffect
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is not None:
+            eff = _QT_EFFECTS.get(kind)
+            if eff is None:
+                wav_path = _wav_file_for(kind, wav)
+                eff = QSoundEffect(app)
+                eff.setSource(QUrl.fromLocalFile(str(wav_path)))
+                eff.setVolume(0.75)
+                _QT_EFFECTS[kind] = eff
+            eff.play()
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    if winsound is None:
+        return
+    try:
+        wav_path = _wav_file_for(kind, wav)
         winsound.PlaySound(
-            wav,
-            winsound.SND_MEMORY | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+            str(wav_path),
+            winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
         )
     except RuntimeError:
         pass

@@ -2830,6 +2830,9 @@ class MainWindow(QMainWindow):
     def _toggle_ost_mute(self) -> None:
         muted = self.ost_player.toggle_mute()
         self.library.set_ost_muted(muted)
+        cur = self.library.canvas.current_game()
+        if not muted and (cur is None or not (getattr(cur, "ost_path", "") or "").strip()):
+            self.toast.show_message("Este juego no tiene OST asignada (añádela en «Editar ficha → Música (OST)»).")
 
     def _on_library_selection_ost(self, game) -> None:
         if game is None:
