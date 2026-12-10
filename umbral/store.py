@@ -245,6 +245,9 @@ class Store:
         hidden = {str(item) for item in self.settings.get("hidden_games", [])}
         hidden_paths = {_path_key(str(item)) for item in self.settings.get("hidden_paths", [])}
         for game in self.games:
+            if game.id == "g1" and not game.executable and not game.rom_path and not getattr(game, "launch_uri", ""):
+                removed += 1
+                continue
             if game.id in hidden:
                 removed += 1
                 continue
