@@ -4,7 +4,6 @@ import io
 import json
 import os
 import re
-import shutil
 import struct
 import threading
 import time
@@ -29,7 +28,6 @@ USER_AGENT = (
 )
 
 GAMEDB_ROOT = "https://app.lizardbyte.dev/GameDB"
-IGDB_IMAGE = "https://images.igdb.com/igdb/image/upload"
 
 STEAM_PORTRAIT_URLS = (
     "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_600x900_2x.jpg",
@@ -162,12 +160,6 @@ def _candidate_titles(game: Game) -> list[str]:
 
 def cover_path(game: Game) -> Path:
     return covers_dir() / f"{slugify(game.id)[:80]}.jpg"
-
-
-def has_cover(game: Game) -> bool:
-    if game.cover and Path(game.cover).is_file():
-        return True
-    return cover_path(game).is_file()
 
 
 def find_local_cover(game: Game) -> Path | None:

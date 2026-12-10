@@ -2,21 +2,9 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor
 
-from .style import STYLES, GameStyle, style_for
+from .style import STYLES, style_for
 
-BG = "#080705"
-SURFACE = "#100e0a"
-SURFACE_2 = "#17140e"
-SURFACE_3 = "#1f1a12"
-BORDER = "#3b3223"
-BORDER_SOFT = "#241f16"
-TEXT = "#ded2b8"
-MUTED = "#9c9077"
-MUTED_2 = "#6d6350"
-DANGER = "#a64036"
-SUCCESS = "#8b9a72"
 WARNING = "#c9a45f"
-INFO = "#93a1ae"
 
 ACCENTS = [
     (style.name, style.accent) for style in STYLES
@@ -636,14 +624,10 @@ def qss(accent: str | None = None, style_key: str | None = None) -> str:
         "__DANGER__": style.danger,
         "__SUCCESS__": style.success,
         "__INFO__": style.info,
-        "__ACCENT_LIGHT__": QColor(accent).lighter(118).name(),
         "__ACCENT_2__": style.accent_2,
         "__ACCENT_SOFT__": soft,
         "__ACCENT_SOFTER__": softer,
         "__ACCENT__": accent,
-        "__GLOW__": glow,
-        "__SOFT__": soft,
-        "__SOFTER__": softer,
         "__OPAQUE_PRIMARY__": opaque_primary,
         "__OPAQUE_PRIMARY_HOVER__": opaque_primary_hover,
         "__HOVER_BG__": hover_bg,
@@ -660,7 +644,3 @@ def qss(accent: str | None = None, style_key: str | None = None) -> str:
     for token, value in replacements.items():
         template = template.replace(token, value)
     return template
-
-
-def style_title(key: str | None) -> str:
-    return style_for(key).name

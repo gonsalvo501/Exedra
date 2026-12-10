@@ -6,4 +6,3 @@ def format_version(version: str = __version__) -> str:
     if not text:
         return ""
     return text if text.lower().startswith("v") else f"v{text}"
-__app_name__ = "Umbral"

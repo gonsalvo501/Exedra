@@ -110,67 +110,6 @@ def path_hint(path: Path) -> str | None:
 
 SEGA_EXTENSIONS = frozenset({".bin", ".md", ".gen", ".sms", ".gg"})
 ATARI_SIZES = frozenset({2048, 4096, 8192, 16384, 32768})
-OTHER_ROM_EXTENSIONS = frozenset(
-    {
-        ".nes",
-        ".sfc",
-        ".smc",
-        ".gba",
-        ".gb",
-        ".gbc",
-        ".n64",
-        ".z64",
-        ".v64",
-        ".nds",
-        ".3ds",
-        ".cci",
-        ".cia",
-        ".cxi",
-        ".nsp",
-        ".nsz",
-        ".xci",
-        ".xcz",
-        ".nup",
-        ".nro",
-        ".3dsx",
-        ".iso",
-        ".rvz",
-        ".wbfs",
-        ".gcm",
-        ".gcz",
-        ".ciso",
-        ".wia",
-        ".wad",
-        ".wud",
-        ".wux",
-        ".wua",
-        ".rpx",
-        ".cso",
-        ".pbp",
-        ".gdi",
-        ".cdi",
-        ".chd",
-        ".a26",
-        ".vpk",
-        ".pkg",
-        ".xex",
-        ".xiso",
-        ".zar",
-        ".dsi",
-        ".ccd",
-        ".d64",
-        ".crt",
-        ".tap",
-        ".prg",
-        ".adf",
-        ".ipf",
-        ".lha",
-        ".rom",
-        ".dsk",
-        ".cas",
-        ".pce",
-    }
-)
 
 ZIP_EXTENSION_SYSTEMS = {
     ".nes": "nes",
@@ -408,10 +347,6 @@ def validate_rom(path: str | Path, system_key: str = "") -> bool:
     if system_key == "arcade" and detected == "neogeo":
         return True
     return False
-
-
-def plausible(path: str | Path, system_key: str) -> bool:
-    return validate_rom(path, system_key)
 
 
 def is_valid_ps3_game_folder(folder: str | Path) -> bool:

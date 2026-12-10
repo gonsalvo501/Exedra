@@ -130,12 +130,6 @@ def manuals_dir() -> Path:
     return path
 
 
-def backups_dir() -> Path:
-    path = data_dir() / "backups"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
 def usage_file() -> Path:
     return usage_dir() / "estadisticas.json"
 

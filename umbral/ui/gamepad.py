@@ -495,14 +495,6 @@ class GamepadWatcher(QObject):
         elif direction == "down":
             self.navigate_down.emit()
 
-    def controller_style(self) -> str:
-        low = (getattr(self, "_connected_name", "") or "").lower()
-        if any(k in low for k in ("ps3", "ps4", "ps5", "dualshock", "dualsense", "playstation")):
-            return "playstation"
-        if any(k in low for k in ("switch", "joy-con", "nintendo")):
-            return "nintendo"
-        return "xbox"
-
     def rumble(self, left: int = 10000, right: int = 14000, duration_ms: int = 70) -> None:
         if os.name != "nt":
             return

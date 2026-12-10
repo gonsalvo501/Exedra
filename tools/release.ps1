@@ -18,11 +18,10 @@ if (-not (Test-Path -LiteralPath $gh)) {
 }
 $repo = "sanjurjogon-crypto/umbral"
 
-if ($Version -notmatch '^v?\d+(\.\d+){1,3}$') {
-    throw "Version invalida: $Version. Usa por ejemplo v8.15.1"
+if ($Version -notmatch '^v\.?\d+$') {
+    throw "Version invalida: $Version. Usa por ejemplo v.112"
 }
-$tag = $Version.TrimStart("v")
-$tag = "v$tag"
+$tag = if ($Version.StartsWith("v.")) { $Version } elseif ($Version.StartsWith("v")) { "v." + $Version.Substring(1) } else { "v.$Version" }
 
 if (-not $SkipBuild) {
     Push-Location $root
@@ -47,8 +46,8 @@ if (-not (Test-Path -LiteralPath $gh)) {
 $initPath = Join-Path $root "umbral\__init__.py"
 $initText = Get-Content -LiteralPath $initPath -Raw -Encoding UTF8
 $declared = [regex]::Match($initText, '__version__\s*=\s*"([^"]+)"').Groups[1].Value
-if ($declared -ne $tag.TrimStart("v")) {
-    throw "La version del codigo ($declared) no coincide con la del release ($($tag.TrimStart('v'))). Actualiza umbral\__init__.py antes de publicar."
+if ($declared -ne $tag) {
+    throw "La version del codigo ($declared) no coincide con la del release ($tag). Actualiza umbral\__init__.py antes de publicar."
 }
 
 # Sube el codigo fuente de esta version a GitHub.

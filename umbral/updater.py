@@ -9,7 +9,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -28,7 +27,6 @@ RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 WINDOWS_ASSET_NAME = "Umbral.exe"
 LINUX_ASSET_NAME = "Umbral-linux-x86_64"
 MACOS_ASSET_NAME = "Umbral-macos-arm64.zip"
-ASSET_NAME = WINDOWS_ASSET_NAME
 USER_AGENT = f"Umbral/{__version__}"
 
 

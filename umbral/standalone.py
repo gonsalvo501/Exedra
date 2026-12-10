@@ -26,7 +26,6 @@ SYSTEM_DIR_NAMES = {
     "system32",
     "syswow64",
     "winsxs",
-    "winsxs",
     "driverstore",
     "assembly",
 }
@@ -129,7 +128,6 @@ EXCLUDED_EXE_NAMES = {
     "abdownloadmanager.exe",
     "localsend.exe",
     "wireshark.exe",
-    "vlc.exe",
     "vlc-cache-gen.exe",
     "virtualbox.exe",
     "edex-ui.exe",
@@ -281,7 +279,6 @@ GENERIC_TITLES = {
     "blank",
     "new project",
     "windows",
-    "application",
     "mono",
 }
 

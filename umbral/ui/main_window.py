@@ -80,10 +80,6 @@ from .widgets import Backdrop, LaunchTransitionOverlay, StartupOverlay, Toast, U
 from .wrapped_dialog import AnnualSummaryDialog
 
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -110,7 +106,7 @@ class MainWindow(QMainWindow):
         self._fullscreen_mode = False
         self._pre_fullscreen_collapsed = False
         self._pre_fullscreen_maximized = False
-        style_key = str(self.store.settings.get("style", "souls"))
+        style_key = str(self.store.settings.get("style", "umbral"))
         set_active(style_key)
         set_reduced_motion(bool(self.store.settings.get("reduce_animations", False)))
         set_sounds_enabled(bool(self.store.settings.get("ui_sounds", True)))
@@ -366,15 +362,6 @@ class MainWindow(QMainWindow):
         self.fullscreen_button.clicked.connect(self.toggle_fullscreen_mode)
         top.addWidget(self.fullscreen_button)
 
-        self._fs_exit_btn = UmbralButton("", icon_name="fullscreen", icon_size=15, parent=root)
-        self._fs_exit_btn.setObjectName("sidebarToggle")
-        self._fs_exit_btn.setFixedSize(36, 36)
-        self._fs_exit_btn.setFocusPolicy(Qt.NoFocus)
-        self._fs_exit_btn.setCursor(Qt.PointingHandCursor)
-        self._fs_exit_btn.setToolTip("Salir de pantalla completa (F11)")
-        self._fs_exit_btn.clicked.connect(self.toggle_fullscreen_mode)
-        self._fs_exit_btn.hide()
-
         self.home = HomePage(self.store)
         self.library = LibraryPage(self.store)
         self.stats = StatsPage(self.store)
@@ -404,7 +391,6 @@ class MainWindow(QMainWindow):
         self.settings_page.scan_pc_requested.connect(self._scan_pc_games)
         self.settings_page.covers_requested.connect(self._refresh_covers)
         self.settings_page.manage_emulators.connect(self._manage_emulators)
-        self.settings_page.accent_changed.connect(self._set_accent)
         self.settings_page.style_changed.connect(self._set_style)
         self.settings_page.halo_changed.connect(self._set_halo)
         self.settings_page.stage_changed.connect(self._set_stage)
@@ -418,9 +404,6 @@ class MainWindow(QMainWindow):
         self.settings_page.import_zip.connect(self._import_full_zip)
         self.settings_page.unhide_game_requested.connect(self._unhide_game)
         self.settings_page.unhide_path_requested.connect(self._unhide_path)
-        self.settings_page.check_updates.connect(lambda: self._check_updates(manual=True))
-        self.settings_page.install_update.connect(self._install_update)
-        self.settings_page.later_update.connect(self._postpone_update)
 
         self.pages = {
             "home": self.home,
@@ -485,7 +468,6 @@ class MainWindow(QMainWindow):
         self._gp_exit_btn = gp_exit
         self._gamepad_bar.hide()
 
-        self._sidebar_focus_index = -1
         self.gamepad = GamepadWatcher(self)
         self.gamepad.navigate_left.connect(self._gamepad_left)
         self.gamepad.navigate_right.connect(self._gamepad_right)
@@ -527,8 +509,6 @@ class MainWindow(QMainWindow):
         )
         self.sidebar.raise_()
         self.topbar.raise_()
-        if hasattr(self, "_fs_exit_btn"):
-            self._fs_exit_btn.setVisible(False)
         if hasattr(self, "_gamepad_bar") and self._gamepad_bar.isVisible():
             self._gamepad_bar.adjustSize()
             bar_w = min(width - 40, self._gamepad_bar.sizeHint().width())
@@ -797,41 +777,6 @@ class MainWindow(QMainWindow):
             self.cover_worker.deleteLater()
             self.cover_worker = None
 
-    def _notice_downloads(self) -> None:
-        from ..downloads import pending_downloads
-
-        mykey = getattr(self, "_notice_key", "")
-        hidden_paths = {
-            _path_key(str(item))
-            for item in (
-                list(self.store.settings.get("hidden_paths", []))
-                + list(self.store.settings.get("ignored_executables", []))
-            )
-        }
-        try:
-            pending = pending_downloads(
-                self.store.settings.get("scan_folders", []), games=self.store.games
-            )
-        except Exception:  # noqa: BLE001 - un aviso no debe romper el arranque
-            return
-        fresh = [
-            item
-            for item in pending
-            if not item.partial
-            and _path_key(str(item.path)) not in hidden_paths
-            and not any(
-                _path_key(game.rom_path) == _path_key(str(item.path))
-                for game in self.store.games
-                if game.rom_path
-            )
-        ]
-        if not fresh:
-            return
-        key = "|".join(sorted(_path_key(str(item.path)) for item in fresh))
-        if key == mykey:
-            return
-        self._notice_key = key
-
     def _start_detect(
         self,
         *,
@@ -929,7 +874,6 @@ class MainWindow(QMainWindow):
             self.toast.show_message(
                 f"Detección terminada: {len(result.games)} juegos y {len(result.emulators)} perfiles."
             )
-        self._notice_downloads()
         if self._waiting_startup_reveal:
             self._reveal_startup_overlay()
         else:
@@ -1253,8 +1197,6 @@ class MainWindow(QMainWindow):
                 and not is_reduced_motion()
                 and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
             ):
-                from PySide6.QtWidgets import QGraphicsOpacityEffect
-
                 if target_page.graphicsEffect() is not None:
                     target_page.setGraphicsEffect(None)
                 effect = QGraphicsOpacityEffect(target_page)
@@ -1511,7 +1453,7 @@ class MainWindow(QMainWindow):
             self.store.save_settings()
             return
         self.update_info = info
-        self.settings_page.set_update_available(info)
+        self.settings_page.available_update = info
         dismissed = str(self.store.settings.get("update_dismissed_version", ""))
         if dismissed != info.version:
             self._announce_update(info)
@@ -2190,13 +2132,6 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.Accepted:
             self._detect_and_merge(announce=True)
 
-    def _set_accent(self, color: str) -> None:
-        self.store.settings["accent"] = color
-        self.store.save_settings()
-        self._apply_theme()
-        self._refresh_all()
-        self.toast.show_message("Color de acento actualizado.")
-
     def _realign_sidebar_indicators(self) -> None:
         if hasattr(self, "_side_content") and self._side_content.layout() is not None:
             self._side_content.layout().activate()
@@ -2304,7 +2239,6 @@ class MainWindow(QMainWindow):
             return
         self.update_button.setEnabled(False)
         self.update_button.setText("Comprobando…")
-        self.settings_page.set_update_checking(True)
         worker = CheckWorker(__version__)
         worker.found.connect(
             lambda info, manual=manual: self._on_update_checked(info, manual)
@@ -2324,14 +2258,14 @@ class MainWindow(QMainWindow):
     def _on_update_checked(self, info, manual: bool) -> None:
         self.update_button.setEnabled(True)
         self.update_button.setText("Buscar actualizaciones")
-        self.store.settings["update_last_check"] = _now_iso()
+        self.store.settings["update_last_check"] = now_iso()
         if manual:
             self.store.settings.pop("update_dismissed_version", None)
         if info is not None:
             self.update_info = info
+            self.settings_page.available_update = info
             self.store.settings["update_known"] = asdict(info)
             self.store.save_settings()
-            self.settings_page.set_update_available(info)
             dismissed = str(self.store.settings.get("update_dismissed_version", ""))
             if manual or dismissed != info.version:
                 self._announce_update(info)
@@ -2340,29 +2274,21 @@ class MainWindow(QMainWindow):
         self.store.settings.pop("update_known", None)
         self.store.settings.pop("update_dismissed_version", None)
         self.store.save_settings()
-        self.settings_page.available_update = None
         if manual:
             message = f"Umbral {__version__} está al día."
-            self.settings_page.set_update_result(message)
             self.toast.show_message(message)
-        else:
-            self.settings_page.set_update_result("")
 
     def _on_update_failed(self, message: str, manual: bool) -> None:
         self.update_button.setEnabled(True)
         self.update_button.setText("Buscar actualizaciones")
         if manual:
-            self.settings_page.set_update_result(message)
             self.toast.show_message(message, 6000)
-        else:
-            self.settings_page.set_update_result("")
 
     def _postpone_update(self) -> None:
         if self.update_info is not None:
             self.store.settings["update_dismissed_version"] = self.update_info.version
             self.store.save_settings()
         self.update_banner.hide()
-        self.settings_page.dismiss_update()
 
     def _install_update(self) -> None:
         if self._updating:
@@ -2382,7 +2308,6 @@ class MainWindow(QMainWindow):
             )
             if self.update_banner.isVisible():
                 self.update_banner.show_error(message)
-            self.settings_page.set_update_error(message)
             self.toast.show_message(message, 6000)
             return
         try:
@@ -2390,7 +2315,6 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - un fallo aquí no debe dejar el botón muerto
             message = f"No se pudo iniciar la descarga: {exc}"
             self.update_banner.show_error(message)
-            self.settings_page.set_update_error(message)
             self.toast.show_message(message, 6000)
 
     def _download_update_inline(self, info) -> None:
@@ -2403,14 +2327,12 @@ class MainWindow(QMainWindow):
         if not self.update_banner.isVisible():
             self.update_banner.show_update(info.version, getattr(info, "notes", ""))
         self.update_banner.show_progress(0, 0)
-        self.settings_page.set_update_downloading(0, 0)
         self.toast.show_message(f"Actualización solicitada · descargando Umbral {info.version}…", 4000)
         app = QApplication.instance()
         if app is not None:
             app.processEvents()
         download = DownloadWorker(info)
         download.progress.connect(self.update_banner.show_progress)
-        download.progress.connect(self.settings_page.set_update_downloading)
         download.done.connect(self._on_update_downloaded)
         download.failed.connect(self._on_update_download_failed)
         download.finished.connect(self._clear_download_worker)
@@ -2431,7 +2353,6 @@ class MainWindow(QMainWindow):
             else:
                 self.update_banner.show_update("")
         self.update_banner.show_error(message)
-        self.settings_page.set_update_error(message)
         self.toast.show_message(message, 6000)
 
     def _on_update_downloaded(self, path: str) -> None:
@@ -2439,7 +2360,6 @@ class MainWindow(QMainWindow):
             return
         self._updating = True
         self.update_banner.show_installing()
-        self.settings_page.set_update_installing()
         self.toast.show_message("Descarga completa · instalando y reiniciando…", 4000)
         app = QApplication.instance()
         if app is not None:
@@ -2459,7 +2379,6 @@ class MainWindow(QMainWindow):
             self._updating = False
             message = str(exc)
             self.update_banner.show_error(message)
-            self.settings_page.set_update_error(message)
             self.toast.show_message(message, 6000)
             return
         self.store.save_library()
@@ -2568,24 +2487,11 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _panic_close(self) -> None:
-        closed_any = False
-        for w in list(self.watchers):
-            proc = getattr(w, "process", None)
-            if proc is not None and proc.poll() is None:
-                try:
-                    proc.terminate()
-                    closed_any = True
-                except OSError:
-                    pass
         if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
             self.showNormal()
             self.raise_()
             self.activateWindow()
-        self.toast.show_message(
-            "Modo Pánico: juego cerrado y Umbral restaurado."
-            if closed_any
-            else "Modo Pánico: Umbral restaurado al primer plano."
-        )
+        self.toast.show_message("Modo Pánico: Umbral restaurado al primer plano.")
 
     def _sync_achievements_now(self) -> None:
         ra_user = str(self.store.settings.get("ra_user", "")).strip()
@@ -2700,8 +2606,6 @@ class MainWindow(QMainWindow):
         self._ensure_widget_visible(target)
 
     def _ensure_widget_visible(self, widget: QWidget) -> None:
-        from PySide6.QtWidgets import QScrollArea
-
         parent = widget.parentWidget()
         while parent is not None:
             if isinstance(parent, QScrollArea):

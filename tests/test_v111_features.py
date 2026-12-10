@@ -67,15 +67,13 @@ def test_sfx_material_sounds_generated():
         assert len(wav) > 100
 
 
-def test_gamepad_controller_style_and_ost_mute():
+def test_gamepad_device_family_and_ost_mute():
     _app = QApplication.instance() or QApplication([])
     gp = GamepadWatcher()
-    gp._connected_name = "Mando de PS5 (DualSense)"
-    assert gp.controller_style() == "playstation"
-    gp._connected_name = "Mando de Xbox Series X|S"
-    assert gp.controller_style() == "xbox"
-    gp._connected_name = "Mando de Nintendo Switch Pro"
-    assert gp.controller_style() == "nintendo"
+    gp._device_name = "Mando de PS5 (DualSense)"
+    assert gp.device_family() == "ps"
+    gp._device_name = "Mando de Xbox Series X|S"
+    assert gp.device_family() == "xbox"
 
     ost = OstPlayer()
     assert ost.is_muted is False

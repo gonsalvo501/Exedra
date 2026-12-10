@@ -7,7 +7,6 @@ from typing import Optional
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -17,7 +16,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenu,
-    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -29,7 +27,6 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-from .. import __version__
 from ..consoles import SYSTEM_LABELS
 from ..launcher import validate
 from ..models import Emulator, Game
@@ -37,9 +34,8 @@ from ..paths import executable_file_filter
 from ..profiles import EmulatorProfile, PROFILE_BY_KEY, all_profiles
 from ..store import Store, format_seconds
 from ..stores import store_statuses
-from ..updater import UpdateInfo, relative_time
+from ..updater import UpdateInfo
 from .shelf import ShelfCanvas, emulator_badge_pixmap
-from .wrapped_dialog import _MonthlyBarsWidget
 from .style import active as active_style
 from .widgets import (
     CardRow,
@@ -151,9 +147,6 @@ class HomePage(QWidget):
     shelf_requested = Signal(object)
     context_requested = Signal(object, object)
     add_requested = Signal()
-    backdrop_change_requested = Signal(object)
-    ost_mute_toggled = Signal()
-    selection_changed = Signal(object)
     delete_many_requested = Signal(list)
     open_wrapped_requested = Signal()
 
@@ -217,7 +210,6 @@ class HomePage(QWidget):
         self.wrapped_home_btn.clicked.connect(self.open_wrapped_requested)
         summary_row.addWidget(self.wrapped_home_btn)
         self.view_3d_button.clicked.connect(self._open_hero_in_shelf)
-        summary_row.addWidget(self.view_3d_button)
         self.surprise_button = UmbralButton("Sorpréndeme", icon_name="play", icon_size=14)
         self.surprise_button.setObjectName("primary")
         self.surprise_button.setCursor(Qt.PointingHandCursor)
@@ -1375,11 +1367,6 @@ class LibraryPage(QWidget):
             play_ui_sound("launch")
             self.play_requested.emit(game)
 
-    def _details_current(self) -> None:
-        game = self.canvas.current_game()
-        if game is not None:
-            self.details_requested.emit(game)
-
     def refresh(self, reset: bool = False) -> None:
         games = self._visible_games()
         self.count_label.setText(f"{len(games)} JUEGOS" if len(games) != 1 else "1 JUEGO")
@@ -1845,7 +1832,6 @@ class HealthPage(QWidget):
 
 
 class SettingsPage(QWidget):
-    accent_changed = Signal(str)
     style_changed = Signal(str)
     rescan_requested = Signal()
     scan_pc_requested = Signal()
@@ -1863,9 +1849,6 @@ class SettingsPage(QWidget):
     reduce_animations_changed = Signal(bool)
     stage_changed = Signal(str)
     sync_achievements_requested = Signal()
-    check_updates = Signal()
-    install_update = Signal()
-    later_update = Signal()
 
     def __init__(self, store: Store, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -1873,18 +1856,6 @@ class SettingsPage(QWidget):
         self.emulators: list[Emulator] = []
         self.profiles: list[EmulatorProfile] = []
         self.available_update: Optional[UpdateInfo] = None
-        self.update_checking = False
-        self.update_downloading = False
-        self.update_installing = False
-        self.update_done_bytes = 0
-        self.update_total_bytes = 0
-        self.update_download_text = ""
-        self.update_error = ""
-        self.update_message = ""
-        self._update_install_btn: Optional[QPushButton] = None
-        self._update_later_btn: Optional[QPushButton] = None
-        self._update_status_note: Optional[QLabel] = None
-        self._update_progress_bar: Optional[QProgressBar] = None
         self._active_tab = "emulators"
         self._tab_buttons: dict[str, QPushButton] = {}
         self._tab_indices: dict[str, int] = {}
@@ -2189,9 +2160,7 @@ class SettingsPage(QWidget):
         stage_combo = QComboBox()
         stage_options = [
             ("default", "Cristal esmerilado (Tema)"),
-            ("studio", "Estudio oscuro"),
             ("wood", "Madera oscura cálida"),
-            ("synthwave", "Neón Synthwave"),
             ("dark_glass", "Obsidiana / Cristal negro"),
             ("led_showcase", "Vitrina LED"),
             ("minimal", "Minimalista mate"),
@@ -2325,131 +2294,6 @@ class SettingsPage(QWidget):
         layout.addStretch(1)
         return container
 
-    def _open_release_page(self) -> None:
-        if (
-            self.available_update is not None
-            and self.available_update.page_url.startswith("https://github.com/")
-        ):
-            QDesktopServices.openUrl(QUrl(self.available_update.page_url))
-
-    def set_update_checking(self, checking: bool) -> None:
-        self.update_checking = checking
-        if checking:
-            self.update_message = "Comprobando en GitHub…"
-        self.refresh()
-
-    def set_update_available(self, info: UpdateInfo) -> None:
-        self.available_update = info
-        self.update_checking = False
-        self.update_downloading = False
-        self.update_installing = False
-        self.update_done_bytes = 0
-        self.update_total_bytes = 0
-        self.update_download_text = ""
-        self.update_error = ""
-        self.update_message = ""
-        self.refresh()
-
-    def set_update_downloading(self, done: int, total: int) -> None:
-        self.update_downloading = True
-        self.update_installing = False
-        self.update_done_bytes = done
-        self.update_total_bytes = total
-        self.update_error = ""
-        if self._update_progress_bar is not None:
-            progress_text = apply_download_progress(self._update_progress_bar, done, total)
-            self._update_progress_bar.setVisible(True)
-        elif total > 0:
-            from ..updater import format_download_progress
-
-            progress_text = format_download_progress(done, total)
-        elif done > 0:
-            from ..updater import format_download_progress
-
-            progress_text = format_download_progress(done, total)
-        else:
-            progress_text = "Solicitud recibida · conectando con GitHub…"
-        if total > 0:
-            percent = min(100, int(done * 100 / total))
-            self.update_download_text = f"Descargando actualización: {progress_text}"
-            btn_label = f"Descargando {percent} %…"
-        elif done > 0:
-            self.update_download_text = f"Descargando actualización: {progress_text}"
-            btn_label = "Descargando…"
-        else:
-            self.update_download_text = progress_text
-            btn_label = "Conectando…"
-        if self._update_install_btn is not None:
-            self._update_install_btn.setText(btn_label)
-            self._update_install_btn.setEnabled(False)
-        if self._update_later_btn is not None:
-            self._update_later_btn.setEnabled(False)
-        if self._update_status_note is not None:
-            self._update_status_note.setText(self.update_download_text)
-            self._update_status_note.setVisible(True)
-
-    def set_update_installing(self) -> None:
-        self.update_downloading = False
-        self.update_installing = True
-        self.update_error = ""
-        self.update_download_text = (
-            "Descarga completada · cerrando Umbral para instalar y reiniciar…"
-        )
-        if self._update_progress_bar is not None:
-            self._update_progress_bar.setRange(0, 100)
-            self._update_progress_bar.setValue(100)
-            self._update_progress_bar.setVisible(True)
-        if self._update_install_btn is not None:
-            self._update_install_btn.setText("Instalando…")
-            self._update_install_btn.setEnabled(False)
-        if self._update_later_btn is not None:
-            self._update_later_btn.setEnabled(False)
-        if self._update_status_note is not None:
-            self._update_status_note.setText(self.update_download_text)
-            self._update_status_note.setVisible(True)
-
-    def set_update_error(self, message: str) -> None:
-        self.update_downloading = False
-        self.update_installing = False
-        self.update_done_bytes = 0
-        self.update_total_bytes = 0
-        self.update_download_text = ""
-        self.update_error = message
-        if self._update_progress_bar is not None:
-            self._update_progress_bar.setVisible(False)
-        if self._update_install_btn is not None:
-            self._update_install_btn.setText("Reintentar")
-            self._update_install_btn.setEnabled(True)
-        if self._update_later_btn is not None:
-            self._update_later_btn.setEnabled(True)
-        if self._update_status_note is not None:
-            self._update_status_note.setText(message)
-            self._update_status_note.setVisible(True)
-
-    def set_update_result(self, message: str) -> None:
-        self.update_checking = False
-        self.update_message = message
-        self.refresh()
-
-    def dismiss_update(self) -> None:
-        version = self.available_update.version if self.available_update is not None else ""
-        self.available_update = None
-        self.update_downloading = False
-        self.update_installing = False
-        self.update_done_bytes = 0
-        self.update_total_bytes = 0
-        self.update_download_text = ""
-        self.update_error = ""
-        if version:
-            self.update_message = (
-                f"Versión {version} aplazada. Puedes comprobarla de nuevo cuando quieras."
-            )
-        else:
-            self.update_message = (
-                "Actualización aplazada. Puedes comprobarla de nuevo cuando quieras."
-            )
-        self.refresh()
-
     def _browse_executable(self, key: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self, "Selecciona el ejecutable", "", executable_file_filter()
@@ -2518,10 +2362,3 @@ class SettingsPage(QWidget):
                 folders.append(folder)
                 self.store.save_settings()
                 self.rescan_requested.emit()
-
-    def _remove_folder(self, folder: str) -> None:
-        folders = self.store.settings.setdefault("scan_folders", [])
-        if folder in folders:
-            folders.remove(folder)
-            self.store.save_settings()
-            self.rescan_requested.emit()

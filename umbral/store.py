@@ -23,7 +23,7 @@ from .paths import (
 )
 from .profiles import profile_for_emulator
 from .relink import is_installed
-from .rom_rules import is_ambiguous, is_compatible_rom, plausible
+from .rom_rules import is_compatible_rom
 
 BACKUP_COUNT = 3
 
@@ -31,7 +31,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "version": 1,
     "first_run": True,
     "accent": "#C9A45F",
-    "style": "souls",
+    "style": "umbral",
     "scan_folders": [],
     "emulator_paths": {},
     "custom_emulators": [],

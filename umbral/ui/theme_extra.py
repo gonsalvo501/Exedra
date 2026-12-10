@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QColor
-
 from ..paths import assets_dir
 from .style import GameStyle
 from .theme import _mix, _rgba
@@ -215,18 +213,6 @@ def extra_qss(style: GameStyle) -> str:
         border-color: {accent};
         color: {accent_2};
     }}
-    QPushButton#bannerLink {{
-        background: transparent;
-        border: none;
-        color: {accent};
-        font-size: 11px;
-        letter-spacing: 0.5px;
-        padding: 4px 0px;
-        text-align: left;
-    }}
-    QPushButton#bannerLink:hover {{
-        color: {accent_2};
-    }}
     QFrame#card, QFrame#tile, QFrame#health {{
         background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {style.surface_2}, stop:1 {style.surface});
         border: {thin}px solid {style.border};
@@ -285,17 +271,5 @@ def extra_qss(style: GameStyle) -> str:
     QComboBox QAbstractItemView::item:selected {{
         background: {soft};
         color: {accent_2};
-    }}
-    QLabel#styleSeal {{
-        color: {accent_2};
-        background: {softer};
-        border: {thin}px solid {hair};
-        border-radius: {radius}px;
-        padding: 4px 10px;
-        font-family: "{heading}";
-        font-size: 9px;
-        font-weight: {weight};
-        letter-spacing: 2px;
-        text-transform: uppercase;
     }}
     """

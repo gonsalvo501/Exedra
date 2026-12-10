@@ -376,7 +376,6 @@ STYLES: tuple[GameStyle, ...] = (
     LEATHER_STYLE,
 )
 STYLE_BY_KEY: dict[str, GameStyle] = {style.key: style for style in STYLES}
-DEFAULT_STYLE = UMBRAL_STYLE.key
 
 _active: GameStyle = UMBRAL_STYLE
 _reduced_motion: bool = False

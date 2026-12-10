@@ -354,7 +354,6 @@ class SteamWatcher(QThread):
         self._launch_timeout = launch_timeout
         self._poll_interval = poll_interval
         self._working_dir = str(working_dir or "").strip()
-        self._cached_exe_names: Optional[set[str]] = None
         self._started_at: Optional[float] = None
         self._active_seconds = 0.0
         self._last_sample: Optional[float] = None
@@ -589,7 +588,6 @@ class _TrackedExternal:
         self.started_iso = started_iso
         self.active_seconds = 0.0
         self.flushed_seconds = 0
-        self.session_created = False
 
 
 class ExternalSessionTracker:

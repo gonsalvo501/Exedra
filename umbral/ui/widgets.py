@@ -72,18 +72,7 @@ class Backdrop(QWidget):
 
     def _make_particles(self) -> list[list[float]]:
         style = active_style()
-        count = {
-            "sheikah": 34,
-            "leaves": 30,
-            "golddust": 70,
-            "dust": 38,
-            "spores": 40,
-            "bricks": 26,
-            "scanlines": 22,
-            "lava": 30,
-            "motes": 38,
-            "embers": 44,
-        }.get(style.motif, 38)
+        count = 70 if style.motif == "golddust" else 38
         rng = self._rng
         return [
             [
@@ -110,8 +99,7 @@ class Backdrop(QWidget):
 
     def _tick(self) -> None:
         self._time += 0.05
-        motif = active_style().motif
-        falling = motif in {"leaves", "spores", "golddust"}
+        falling = active_style().motif == "golddust"
         for particle in self._particles:
             particle[0] += particle[5] * 0.05
             particle[1] -= (-particle[4] if falling else particle[4]) * 0.05
@@ -145,8 +133,6 @@ class Backdrop(QWidget):
         glow.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.fillRect(pixmap.rect(), QBrush(glow))
 
-        self._paint_motif(painter, style, width, height)
-
         vignette = QRadialGradient(width * 0.5, height * 0.48, max(width, height) * 0.72)
         vignette.setColorAt(0.0, QColor(0, 0, 0, 0))
         vignette.setColorAt(0.62, QColor(0, 0, 0, 34))
@@ -154,70 +140,6 @@ class Backdrop(QWidget):
         painter.fillRect(pixmap.rect(), QBrush(vignette))
         painter.end()
         self._pixmap = pixmap
-
-    def _paint_motif(self, painter: QPainter, style, width: int, height: int) -> None:
-        color = QColor(style.motif_color)
-        painter.setPen(Qt.NoPen)
-        if style.motif == "scanlines":
-            line = QColor(color)
-            line.setAlpha(10)
-            painter.setPen(QPen(line, 1))
-            step = 6
-            for y in range(0, height, step):
-                painter.drawLine(0, y, width, y)
-            painter.setPen(Qt.NoPen)
-            band = QColor(color)
-            band.setAlpha(16)
-            painter.fillRect(QRectF(0, height * 0.12, width, 2), band)
-        elif style.motif == "bricks":
-            line = QColor(color)
-            line.setAlpha(14)
-            painter.setPen(QPen(line, 1))
-            brick_w = 90
-            brick_h = 44
-            for row, y in enumerate(range(0, height, brick_h)):
-                painter.drawLine(0, y, width, y)
-                offset = 0 if row % 2 == 0 else brick_w // 2
-                for x in range(-brick_w, width + brick_w, brick_w):
-                    painter.drawLine(x + offset, y, x + offset, y + brick_h)
-            painter.setPen(Qt.NoPen)
-        elif style.motif == "paper":
-            line = QColor(color)
-            line.setAlpha(22)
-            painter.setPen(QPen(line, 1))
-            step = 34
-            for y in range(0, height, step):
-                painter.drawLine(0, y, width, y)
-            painter.setPen(Qt.NoPen)
-            dot = QColor(color)
-            dot.setAlpha(28)
-            painter.setBrush(QBrush(dot))
-            for y in range(step, height, step):
-                for x in range(step, width, step):
-                    painter.drawEllipse(QPointF(x, y), 1.2, 1.2)
-        elif style.motif in {"sheikah", "leaves"}:
-            line = QColor(color)
-            line.setAlpha(18)
-            painter.setPen(QPen(line, 1))
-            center = QPointF(width * 0.5, height * 0.3)
-            for radius in (120, 190, 260):
-                painter.drawEllipse(center, radius, radius)
-            painter.setPen(Qt.NoPen)
-        elif style.motif == "dust":
-            cone = QPainterPath()
-            cone.moveTo(width * 0.14, -height * 0.05)
-            cone.lineTo(width * 0.42, -height * 0.05)
-            cone.lineTo(width * 0.72, height * 1.05)
-            cone.lineTo(width * 0.18, height * 1.05)
-            cone.closeSubpath()
-            light = QLinearGradient(width * 0.14, 0, width * 0.6, height)
-            beam = QColor(color)
-            beam.setAlpha(26)
-            clear = QColor(color)
-            clear.setAlpha(0)
-            light.setColorAt(0.0, beam)
-            light.setColorAt(1.0, clear)
-            painter.fillPath(cone, QBrush(light))
 
     def paintEvent(self, event) -> None:
         if self._pixmap is None or self._pixmap.size() != self.size():
@@ -231,16 +153,11 @@ class Backdrop(QWidget):
         color = QColor(style.ember_color)
         width = max(1, self.width())
         height = max(1, self.height())
-        square = style.motif in {"bricks", "lava"}
         for x, y, radius, alpha, _speed, _drift in self._particles:
             flicker = 0.55 + 0.45 * math.sin(self._time * 1.9 + x * 37.0)
             color.setAlpha(max(0, min(255, int(alpha * flicker))))
             painter.setBrush(QBrush(color))
-            if square:
-                size = radius * 1.3
-                painter.drawRect(QRectF(x * width - size / 2, y * height - size / 2, size, size))
-            else:
-                painter.drawEllipse(QPointF(x * width, y * height), radius, radius)
+            painter.drawEllipse(QPointF(x * width, y * height), radius, radius)
         painter.end()
 
 
@@ -651,11 +568,6 @@ class GameCard(QFrame):
         self._animation.setDuration(160)
         self._animation.setEasingCurve(QEasingCurve.OutCubic)
 
-        self._details_timer = QTimer(self)
-        self._details_timer.setSingleShot(True)
-        self._details_timer.setInterval(180)
-        self._details_timer.timeout.connect(lambda: self.details_requested.emit(self.game))
-
     def _on_select_toggled(self, checked: bool) -> None:
         self.select_check.setVisible(checked or bool(self.property("hovered")))
         self.selection_toggled.emit(self.game, checked)
@@ -690,9 +602,6 @@ class GameCard(QFrame):
             self.play_requested.emit(self.game)
         super().mouseReleaseEvent(event)
 
-    def mouseDoubleClickEvent(self, event) -> None:
-        super().mouseDoubleClickEvent(event)
-
     def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.play_requested.emit(self.game)
@@ -701,7 +610,6 @@ class GameCard(QFrame):
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 - API de Qt
-        self._details_timer.stop()
         self.context_requested.emit(self.game, event.globalPos())
         event.accept()
 

@@ -1776,37 +1776,6 @@ class ShelfCanvas(QWidget):
             painter.setPen(QPen(QColor(dominant.red(), dominant.green(), dominant.blue(), 220), 2.0))
             painter.drawLine(QPointF(0, floor_y), QPointF(rect.width(), floor_y))
             return
-        if stage == "synthwave":
-            syn = QLinearGradient(0, floor_y, 0, rect.bottom())
-            syn.setColorAt(0.0, QColor(88, 28, 135, 165))
-            syn.setColorAt(0.35, QColor(24, 12, 48, 225))
-            syn.setColorAt(1.0, QColor(8, 4, 18, 250))
-            painter.fillRect(floor_rect, QBrush(syn))
-            painter.save()
-            painter.setPen(QPen(QColor(236, 72, 153, 68), 1.0))
-            step_y = max(8.0, floor_rect.height() / 7.0)
-            y = floor_y + 4.0
-            while y < rect.bottom():
-                painter.drawLine(QPointF(0, y), QPointF(rect.width(), y))
-                y += step_y
-            cx_grid = rect.center().x()
-            for col in range(-8, 9):
-                x_top = cx_grid + col * 65.0
-                x_bot = cx_grid + col * 190.0
-                painter.drawLine(QPointF(x_top, floor_y), QPointF(x_bot, rect.bottom()))
-            painter.restore()
-            painter.setPen(QPen(QColor(34, 211, 238, 195), 2.0))
-            painter.drawLine(QPointF(0, floor_y), QPointF(rect.width(), floor_y))
-            return
-        if stage == "studio":
-            studio = QLinearGradient(0, floor_y, 0, rect.bottom())
-            studio.setColorAt(0.0, QColor(dominant.red(), dominant.green(), dominant.blue(), 34))
-            studio.setColorAt(0.35, QColor(14, 15, 20, 235))
-            studio.setColorAt(1.0, QColor(6, 7, 10, 252))
-            painter.fillRect(floor_rect, QBrush(studio))
-            painter.setPen(QPen(QColor(dominant.red(), dominant.green(), dominant.blue(), 120), 1.4))
-            painter.drawLine(QPointF(0, floor_y), QPointF(rect.width(), floor_y))
-            return
         if stage == "minimal":
             minimal = QLinearGradient(0, floor_y, 0, rect.bottom())
             minimal.setColorAt(0.0, QColor(18, 20, 26, 175))
