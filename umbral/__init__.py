@@ -1,4 +1,4 @@
-__version__ = "v.111"
+__version__ = "v.112"
 
 
 def format_version(version: str = __version__) -> str:

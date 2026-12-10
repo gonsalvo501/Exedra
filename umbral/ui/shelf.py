@@ -1033,6 +1033,12 @@ class ShelfCanvas(QWidget):
         if game is not None:
             self.selection_changed.emit(game)
         self.update()
+        if not hasattr(self, "_prewarm_timer"):
+            self._prewarm_timer = QTimer(self)
+            self._prewarm_timer.setSingleShot(True)
+            self._prewarm_timer.timeout.connect(lambda: self.prewarm_nearby(radius=3))
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+            self._prewarm_timer.start(55)
 
     def prewarm_nearby(self, radius: int = 4) -> None:
         """Pre-render 3D GL cases around current index so early shelf scrolling is instant."""

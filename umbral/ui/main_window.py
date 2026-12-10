@@ -77,6 +77,7 @@ from .sfx import set_sounds_enabled
 from .theme import qss
 from .update_dialog import CheckWorker, DownloadWorker
 from .widgets import Backdrop, LaunchTransitionOverlay, StartupOverlay, Toast, UmbralButton, UpdateBanner
+from .wrapped_dialog import AnnualSummaryDialog
 
 
 def _now_iso() -> str:
@@ -394,6 +395,8 @@ class MainWindow(QMainWindow):
         self.library.canvas.manual_requested.connect(self._open_manual_booklet)
         self.home.shelf_requested.connect(self._open_in_shelf)
         self.home.delete_many_requested.connect(self._delete_games_batch)
+        self.home.open_wrapped_requested.connect(self._open_annual_summary)
+        self.stats.open_wrapped_requested.connect(self._open_annual_summary)
         self.health.rescan_requested.connect(self._rescan)
         self.health.relink_requested.connect(self._relink_game)
         self.health.add_folder_requested.connect(self._add_scan_folder)
@@ -454,6 +457,8 @@ class MainWindow(QMainWindow):
         search_shortcut.activated.connect(self._focus_search)
         palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         palette_shortcut.activated.connect(self._open_command_palette)
+        panic_shortcut = QShortcut(QKeySequence("Ctrl+Shift+Q"), self)
+        panic_shortcut.activated.connect(self._panic_close)
         rescan_shortcut = QShortcut(QKeySequence("Ctrl+R"), self)
         rescan_shortcut.activated.connect(self._rescan)
         fullscreen_shortcut = QShortcut(QKeySequence("F11"), self)
@@ -500,6 +505,7 @@ class MainWindow(QMainWindow):
         self.gamepad.trigger_scroll.connect(self._gamepad_trigger_scroll)
         self.gamepad.fullscreen_requested.connect(self.toggle_fullscreen_mode)
         self.gamepad.guide_menu_requested.connect(self._open_gamepad_guide_menu)
+        self.gamepad.panic_requested.connect(self._panic_close)
         self.gamepad.device_changed.connect(self._on_gamepad_connected)
         self._refresh_gamepad_bar()
         if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
@@ -1602,11 +1608,23 @@ class MainWindow(QMainWindow):
         if seconds >= 1:
             if already == 0:
                 game.touch_play(seconds)
-            elif remaining > 0:
-                game.playtime_seconds += remaining
-                game.last_played = now_iso()
+            else:
+                if remaining > 0:
+                    game.playtime_seconds += remaining
+                ended = now_iso()
+                game.last_played = ended
+                if int(game.sessions or 0) == 0:
+                    game.sessions = 1
+                game.session_history.append({
+                    "started_at": ended,
+                    "ended_at": ended,
+                    "duration": int(seconds),
+                })
+                if len(game.session_history) > 100:
+                    game.session_history = game.session_history[-100:]
             if watcher is not None:
                 watcher._flushed_seconds = max(already, int(seconds))
+            sync_store_playtimes(self.store.games)
             self.store.save_library()
             cloud_dir = str(self.store.settings.get("cloud_saves_dir", ""))
             backup_game_saves(game, cloud_dir=cloud_dir)
@@ -2517,6 +2535,7 @@ class MainWindow(QMainWindow):
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
             ("nav:stats", "Ir a Estadísticas"),
+            ("act:wrapped", "Abrir Tu Año en Umbral ✨"),
             ("nav:health", "Ir a Salud de biblioteca"),
             ("nav:settings", "Ir a Ajustes"),
             ("act:rescan", "Escanear juegos y emuladores"),
@@ -2541,6 +2560,32 @@ class MainWindow(QMainWindow):
                 self.toggle_fullscreen_mode()
             elif dlg.selected_id == "act:sync_ach":
                 self._sync_achievements_now()
+            elif dlg.selected_id == "act:wrapped":
+                self._open_annual_summary()
+
+    def _open_annual_summary(self) -> None:
+        dlg = AnnualSummaryDialog(self.store, parent=self)
+        dlg.exec()
+
+    def _panic_close(self) -> None:
+        closed_any = False
+        for w in list(self.watchers):
+            proc = getattr(w, "process", None)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    closed_any = True
+                except OSError:
+                    pass
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+        self.toast.show_message(
+            "Modo Pánico: juego cerrado y Umbral restaurado."
+            if closed_any
+            else "Modo Pánico: Umbral restaurado al primer plano."
+        )
 
     def _sync_achievements_now(self) -> None:
         ra_user = str(self.store.settings.get("ra_user", "")).strip()
@@ -2902,7 +2947,7 @@ class MainWindow(QMainWindow):
             ("gp:mute", "Silenciar / Activar música OST"),
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
-            ("nav:stats", "Ir a Estadísticas / Wrapped"),
+            ("nav:stats", "Ir a Estadísticas / Tu Año en Umbral"),
             ("nav:settings", "Ir a Ajustes"),
             ("gp:quit", "Cerrar Umbral"),
         ]

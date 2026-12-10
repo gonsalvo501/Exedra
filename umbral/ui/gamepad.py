@@ -270,6 +270,7 @@ class GamepadWatcher(QObject):
     next_system = Signal()
     fullscreen_requested = Signal()
     guide_menu_requested = Signal()
+    panic_requested = Signal()
     right_stick_moved = Signal(float, float)
     trigger_scroll = Signal(float)
     connected_changed = Signal(bool)
@@ -452,6 +453,9 @@ class GamepadWatcher(QObject):
             self.prev_system.emit()
         if pressed & XINPUT_RIGHT_SHOULDER:
             self.next_system.emit()
+        if (buttons & (XINPUT_BACK | XINPUT_START)) == (XINPUT_BACK | XINPUT_START) and (pressed & (XINPUT_BACK | XINPUT_START)):
+            self.panic_requested.emit()
+            return
         if pressed & XINPUT_START:
             self.guide_menu_requested.emit()
         if rx != 0.0 or ry != 0.0:

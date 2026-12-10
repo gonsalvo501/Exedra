@@ -39,6 +39,7 @@ from ..store import Store, format_seconds
 from ..stores import store_statuses
 from ..updater import UpdateInfo, relative_time
 from .shelf import ShelfCanvas, emulator_badge_pixmap
+from .wrapped_dialog import _MonthlyBarsWidget
 from .style import active as active_style
 from .widgets import (
     CardRow,
@@ -154,6 +155,7 @@ class HomePage(QWidget):
     ost_mute_toggled = Signal()
     selection_changed = Signal(object)
     delete_many_requested = Signal(list)
+    open_wrapped_requested = Signal()
 
     def __init__(self, store: Store, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -208,6 +210,12 @@ class HomePage(QWidget):
         self.view_3d_button.setCursor(Qt.PointingHandCursor)
         self.view_3d_button.setToolTip("Abrir este juego en la Estantería 3D")
         self.view_3d_button.refresh_icon()
+        summary_row.addWidget(self.view_3d_button)
+        self.wrapped_home_btn = QPushButton("Tu Año en Umbral ✨")
+        self.wrapped_home_btn.setObjectName("ghost")
+        self.wrapped_home_btn.setCursor(Qt.PointingHandCursor)
+        self.wrapped_home_btn.clicked.connect(self.open_wrapped_requested)
+        summary_row.addWidget(self.wrapped_home_btn)
         self.view_3d_button.clicked.connect(self._open_hero_in_shelf)
         summary_row.addWidget(self.view_3d_button)
         self.surprise_button = UmbralButton("Sorpréndeme", icon_name="play", icon_size=14)
@@ -1434,7 +1442,61 @@ class LibraryPage(QWidget):
         target.setFocus(Qt.OtherFocusReason)
 
 
+class HeatmapWidget(QWidget):
+    """GitHub-style 52-week activity heatmap for StatsPage."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._day_counts: dict[str, int] = {}
+        self.setMinimumHeight(106)
+
+    def set_data(self, day_counts: dict[str, int]) -> None:
+        self._day_counts = dict(day_counts or {})
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        from datetime import date, timedelta
+        from PySide6.QtGui import QColor, QPainter
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        today = date.today()
+        # Align start to Sunday 51 weeks ago
+        start = today - timedelta(days=today.weekday() + 1 + 51 * 7)
+        cols = 52
+        rows = 7
+        pad = 3
+        cell = max(6, min(14, (self.width() - pad * (cols - 1)) // cols))
+        peak = max(1, max(self._day_counts.values())) if self._day_counts else 1
+        for c in range(cols):
+            for r in range(rows):
+                d = start + timedelta(days=c * 7 + r)
+                if d > today:
+                    continue
+                sec = self._day_counts.get(d.isoformat(), 0)
+                if sec <= 0:
+                    col = QColor(255, 255, 255, 22)
+                else:
+                    ratio = sec / peak
+                    if ratio < 0.25:
+                        col = QColor(120, 53, 15, 190)
+                    elif ratio < 0.55:
+                        col = QColor(217, 119, 6, 210)
+                    elif ratio < 0.85:
+                        col = QColor(245, 158, 11, 230)
+                    else:
+                        col = QColor(253, 230, 138, 255)
+                x = c * (cell + pad)
+                y = r * (cell + pad)
+                p.setPen(Qt.NoPen)
+                p.setBrush(col)
+                p.drawRoundedRect(x, y, cell, cell, 3, 3)
+        p.end()
+
+
 class StatsPage(QWidget):
+    open_wrapped_requested = Signal()
+
     def __init__(self, store: Store, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.store = store
@@ -1478,18 +1540,23 @@ class StatsPage(QWidget):
         most_body.addWidget(self.most_played_detail)
         self.body.addWidget(self.most_played_frame)
 
-        self.body.addWidget(SectionHeader("Umbral Wrapped"))
+        self.body.addWidget(SectionHeader("Tu Año en Umbral"))
         self.wrapped_frame = QFrame()
         self.wrapped_frame.setObjectName("tile")
         w_lay = QVBoxLayout(self.wrapped_frame)
         w_lay.setContentsMargins(20, 18, 20, 18)
         w_lay.setSpacing(12)
         w_hdr = QHBoxLayout()
-        w_title = QLabel("Tu Resumen Anual · Umbral Wrapped")
+        w_title = QLabel("Tu Año en Umbral · Resumen y Hábitos")
         w_title.setStyleSheet(f'font-family: "{heading_font}"; font-size: 16px; font-weight: 600;')
         w_hdr.addWidget(w_title)
         w_hdr.addStretch(1)
-        self.export_wrapped_btn = QPushButton("Exportar Wrapped (PNG)")
+        self.open_wrapped_btn = QPushButton("Abrir Stories ✨")
+        self.open_wrapped_btn.setObjectName("primary")
+        self.open_wrapped_btn.setCursor(Qt.PointingHandCursor)
+        self.open_wrapped_btn.clicked.connect(self.open_wrapped_requested)
+        w_hdr.addWidget(self.open_wrapped_btn)
+        self.export_wrapped_btn = QPushButton("Guardar Tarjeta (PNG)")
         self.export_wrapped_btn.setObjectName("ghost")
         self.export_wrapped_btn.setCursor(Qt.PointingHandCursor)
         self.export_wrapped_btn.clicked.connect(self._export_wrapped_png)
@@ -1504,6 +1571,17 @@ class StatsPage(QWidget):
             self.wrapped_grid.addWidget(wt)
         w_lay.addLayout(self.wrapped_grid)
         self.body.addWidget(self.wrapped_frame)
+
+        self.body.addWidget(SectionHeader("Calendario de actividad (último año)"))
+        self.heatmap = HeatmapWidget()
+        self.body.addWidget(self.heatmap)
+
+        self.body.addWidget(SectionHeader("Comparativa mes a mes y horario favorito"))
+        self.monthly_bars = _MonthlyBarsWidget([0] * 12, [])
+        self.body.addWidget(self.monthly_bars)
+        self.habit_label = QLabel("")
+        self.habit_label.setObjectName("muted")
+        self.body.addWidget(self.habit_label)
 
         self.body.addStretch(1)
 
@@ -1564,9 +1642,19 @@ class StatsPage(QWidget):
             if entry.get("ended_at")
         }
         self.wrapped_tiles[0].set_values(most.title[:22] if most else "—", "Juego Rey")
-        self.wrapped_tiles[1].set_values(format_seconds(total), "Horas totales")
+        self.wrapped_tiles[1].set_values(f"{format_seconds(total)} ({total // 60}m)", "Tiempo total")
         self.wrapped_tiles[2].set_values(top_sys, "Sistema Rey")
         self.wrapped_tiles[3].set_values(f"{completion_pct}% · {len(unique_days)}d", "Completados / Días")
+
+        ys = self.store.year_stats(year=None)
+        self.heatmap.set_data(ys.get("day_counts") or {})
+        self.monthly_bars.set_data(ys.get("months") or [0] * 12, ys.get("month_names") or [])
+        tod = ys.get("time_of_day") or {}
+        tod_parts = [f"{k}: {v // 60} min" for k, v in tod.items() if v > 0]
+        fav = ys.get("favorite_slot", "Tarde")
+        self.habit_label.setText(
+            f"Horario favorito: {fav}" + (f"   ·   {' · '.join(tod_parts)}" if tod_parts else "")
+        )
 
     def _export_wrapped_png(self) -> None:
         path, _ = QFileDialog.getSaveFileName(

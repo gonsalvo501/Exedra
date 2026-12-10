@@ -781,6 +781,173 @@ class Store:
             "last_played": last_played,
         }
 
+    def year_stats(self, year: int | None = None) -> dict[str, Any]:
+        """Compute exact playtime & habit analytics for a given year (or full history if year is None)."""
+        from datetime import datetime
+        per_game_sec: dict[str, int] = {}
+        day_counts: dict[str, int] = {}
+        months = [0] * 12
+        time_of_day = {"Mañana": 0, "Tarde": 0, "Noche": 0, "Madrugada": 0}
+        longest_session_sec = 0
+        longest_session_title = ""
+        sessions_count = 0
+        used_fallback = False
+
+        for game in self.games:
+            history = list(getattr(game, "session_history", []) or [])
+            matched_sec = 0
+            matched_sess = 0
+            for entry in history:
+                ended = str(entry.get("ended_at", "") or "")
+                dur = max(0, int(entry.get("duration", 0) or 0))
+                if dur <= 0:
+                    continue
+                dt = None
+                if ended:
+                    try:
+                        dt = datetime.fromisoformat(ended)
+                    except ValueError:
+                        dt = None
+                if year is not None and (dt is None or dt.year != year):
+                    continue
+                matched_sec += dur
+                matched_sess += 1
+                if dur > longest_session_sec:
+                    longest_session_sec = dur
+                    longest_session_title = game.title
+                if dt is not None:
+                    day_key = dt.strftime("%Y-%m-%d")
+                    day_counts[day_key] = day_counts.get(day_key, 0) + dur
+                    months[dt.month - 1] += dur
+                    h = dt.hour
+                    if 6 <= h < 14:
+                        time_of_day["Mañana"] += dur
+                    elif 14 <= h < 21:
+                        time_of_day["Tarde"] += dur
+                    elif h >= 21:
+                        time_of_day["Noche"] += dur
+                    else:
+                        time_of_day["Madrugada"] += dur
+
+            if matched_sec > 0:
+                per_game_sec[game.id] = max(matched_sec, int(game.playtime_seconds) if year is None else matched_sec)
+                sessions_count += matched_sess
+            elif int(game.playtime_seconds) > 0:
+                include_fb = year is None
+                if not include_fb and game.last_played:
+                    try:
+                        include_fb = datetime.fromisoformat(game.last_played).year == year
+                    except ValueError:
+                        include_fb = False
+                if include_fb:
+                    used_fallback = True
+                    per_game_sec[game.id] = int(game.playtime_seconds)
+                    sessions_count += max(1, int(game.sessions or 0))
+                    if game.last_played:
+                        try:
+                            ldt = datetime.fromisoformat(game.last_played)
+                            if year is None or ldt.year == year:
+                                dk = ldt.strftime("%Y-%m-%d")
+                                day_counts[dk] = day_counts.get(dk, 0) + int(game.playtime_seconds)
+                                months[ldt.month - 1] += int(game.playtime_seconds)
+                        except ValueError:
+                            pass
+
+        # If selected year has zero data at all, fall back to full library totals cleanly
+        if year is not None and sum(per_game_sec.values()) == 0:
+            fb = self.year_stats(year=None)
+            fb["using_library_fallback"] = True
+            return fb
+
+        game_by_id = {g.id: g for g in self.games}
+        ranked = sorted(
+            ((game_by_id[gid], sec) for gid, sec in per_game_sec.items() if gid in game_by_id and sec > 0),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+        total_seconds = sum(sec for _g, sec in ranked)
+        systems: dict[str, int] = {}
+        genres: dict[str, int] = {}
+        for g, sec in ranked:
+            systems[g.system] = systems.get(g.system, 0) + sec
+            if g.genre:
+                for part in str(g.genre).replace("/", ",").split(","):
+                    clean = part.strip()
+                    if clean:
+                        genres[clean] = genres.get(clean, 0) + sec
+
+        # Calculate max consecutive-day streak
+        streak_days = 0
+        if day_counts:
+            from datetime import date as _date
+            sorted_days = sorted(_date.fromisoformat(d) for d in day_counts.keys())
+            cur_streak = 1
+            best_streak = 1
+            for i in range(1, len(sorted_days)):
+                if (sorted_days[i] - sorted_days[i - 1]).days == 1:
+                    cur_streak += 1
+                    best_streak = max(best_streak, cur_streak)
+                else:
+                    cur_streak = 1
+            streak_days = best_streak
+
+        month_names = [
+            "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+        ]
+        best_month_idx = max(range(12), key=lambda i: months[i]) if any(months) else -1
+        best_month = month_names[best_month_idx] if best_month_idx >= 0 else "—"
+        fav_slot = max(time_of_day.items(), key=lambda kv: kv[1])[0] if any(time_of_day.values()) else "Tarde"
+
+        finished_count = sum(1 for g in self.games if g.state == "finished")
+        ach_unlocked = sum(int(getattr(g, "achievements_unlocked", 0) or 0) for g in self.games)
+        ach_total = sum(int(getattr(g, "achievements_total", 0) or 0) for g in self.games)
+
+        if finished_count >= 5 or (ach_total > 0 and ach_unlocked / max(1, ach_total) > 0.5):
+            archetype = "Completista Incansable"
+        elif len(systems) >= 3:
+            archetype = "Coleccionista Multiverso"
+        elif ranked and ranked[0][1] > total_seconds * 0.5:
+            archetype = "Fiel Devoto"
+        else:
+            archetype = "Explorador del Umbral"
+
+        short_games = [g for g in self.games if float(getattr(g, "hltb_main_hours", 0.0) or 0.0) > 0]
+        if short_games and total_seconds > 0:
+            ref = min(short_games, key=lambda g: float(g.hltb_main_hours))
+            times = max(1.0, (total_seconds / 3600.0) / float(ref.hltb_main_hours))
+            fun_fact = f"En ese tiempo podrías haber completado {ref.title} unas {times:.1f} veces."
+        elif total_seconds >= 3600:
+            fun_fact = f"Equivale a {total_seconds // 60} minutos exactos inmerso en tus mundos favoritos."
+        else:
+            fun_fact = f"Llevas {total_seconds // 60} minutos registrados; cada sesión cuenta para tu crónica."
+
+        return {
+            "year": year,
+            "total_seconds": total_seconds,
+            "total_minutes": total_seconds // 60,
+            "games_played": len(ranked),
+            "sessions": sessions_count,
+            "top_games": ranked[:5],
+            "systems": systems,
+            "genres": genres,
+            "months": months,
+            "month_names": month_names,
+            "best_month": best_month,
+            "day_counts": day_counts,
+            "streak_days": streak_days,
+            "time_of_day": time_of_day,
+            "favorite_slot": fav_slot,
+            "longest_session_seconds": longest_session_sec,
+            "longest_session_title": longest_session_title,
+            "finished_count": finished_count,
+            "achievements_unlocked": ach_unlocked,
+            "achievements_total": ach_total,
+            "archetype": archetype,
+            "fun_fact": fun_fact,
+            "using_library_fallback": used_fallback,
+        }
+
 
 def format_seconds(seconds: int) -> str:
     seconds = int(seconds)
