@@ -7,7 +7,6 @@ from umbral.models import Game
 from umbral.store import Store
 from umbral.ui import sfx
 from umbral.ui.gamepad import GamepadWatcher
-from umbral.ui.ost import OstPlayer
 from umbral.ui.pages import StatsPage
 from umbral.ui.shelf import ShelfCanvas
 
@@ -21,14 +20,12 @@ def test_game_v111_fields_roundtrip():
         case_color="#1d4ed8",
         disc_label_path="C:/tmp/disc.png",
         stickers=["GOTY", "Favorito"],
-        ost_path="C:/tmp/ost.mp3",
         save_dir="C:/tmp/saves",
     )
     restored = Game.from_dict(game.to_dict())
     assert restored.case_color == "#1d4ed8"
     assert restored.disc_label_path == "C:/tmp/disc.png"
     assert restored.stickers == ["GOTY", "Favorito"]
-    assert restored.ost_path == "C:/tmp/ost.mp3"
     assert restored.save_dir == "C:/tmp/saves"
 
 
@@ -52,11 +49,16 @@ def test_save_backup_creates_zip_prunes_and_mirrors(tmp_path, monkeypatch):
 def test_shelf_display_modes():
     _app = QApplication.instance() or QApplication([])
     canvas = ShelfCanvas()
-    for mode in ("shelf", "showcase", "wall", "carousel"):
+    assert canvas.display_mode() == "carousel"
+    canvas.set_games([
+        Game(id="g1", title="Zelda", system="Ports", system_key="ports", playtime_seconds=7200),
+        Game(id="g2", title="Hades", system="Steam", system_key="steam", playtime_seconds=1200),
+    ])
+    canvas.resize(900, 560)
+    for mode in ("carousel", "shelf", "showcase", "wall"):
         canvas.set_display_mode(mode)
         assert canvas.display_mode() == mode
-        geo = canvas._slot_geometry(0.0, 200.0, 180.0)
-        assert geo is not None and "scale" in geo and "turn" in geo
+        canvas.repaint()
     canvas.close()
 
 
@@ -67,18 +69,13 @@ def test_sfx_material_sounds_generated():
         assert len(wav) > 100
 
 
-def test_gamepad_device_family_and_ost_mute():
+def test_gamepad_device_family():
     _app = QApplication.instance() or QApplication([])
     gp = GamepadWatcher()
     gp._device_name = "Mando de PS5 (DualSense)"
     assert gp.device_family() == "ps"
     gp._device_name = "Mando de Xbox Series X|S"
     assert gp.device_family() == "xbox"
-
-    ost = OstPlayer()
-    assert ost.is_muted is False
-    assert ost.toggle_mute() is True
-    assert ost.toggle_mute() is False
 
 
 def test_stats_wrapped_refresh(tmp_path, monkeypatch):

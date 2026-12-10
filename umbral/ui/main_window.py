@@ -69,7 +69,6 @@ from .dialogs import (
 )
 from .gamepad import GamepadWatcher
 from .icons import vector_icon
-from .ost import OstPlayer
 from .pages import HealthPage, HomePage, LibraryPage, SettingsPage, StatsPage, clear_layout
 from .shelf import apply_style
 from .style import active, is_dark, is_reduced_motion, set_active, set_reduced_motion
@@ -377,8 +376,6 @@ class MainWindow(QMainWindow):
             page.context_requested.connect(self._show_game_menu)
             page.add_requested.connect(self._add_game)
         self.library.backdrop_change_requested.connect(self._pick_game_backdrop)
-        self.library.ost_mute_toggled.connect(self._toggle_ost_mute)
-        self.library.selection_changed.connect(self._on_library_selection_ost)
         self.library.canvas.manual_requested.connect(self._open_manual_booklet)
         self.home.shelf_requested.connect(self._open_in_shelf)
         self.home.delete_many_requested.connect(self._delete_games_batch)
@@ -420,7 +417,6 @@ class MainWindow(QMainWindow):
         self.topbar.raise_()
 
         self.toast = Toast(self)
-        self.ost_player = OstPlayer(self)
         self.update_banner = UpdateBanner(self)
         self.update_banner.install_clicked.connect(self._install_update)
         self.update_banner.postpone_clicked.connect(self._postpone_update)
@@ -2827,23 +2823,6 @@ class MainWindow(QMainWindow):
             self.library.canvas.toggle_case_open()
             self.gamepad.rumble(9000, 14000, 75)
 
-    def _toggle_ost_mute(self) -> None:
-        muted = self.ost_player.toggle_mute()
-        self.library.set_ost_muted(muted)
-        cur = self.library.canvas.current_game()
-        if not muted and (cur is None or not (getattr(cur, "ost_path", "") or "").strip()):
-            self.toast.show_message("Este juego no tiene OST asignada (añádela en «Editar ficha → Música (OST)»).")
-
-    def _on_library_selection_ost(self, game) -> None:
-        if game is None:
-            self.ost_player.stop()
-            return
-        ost = (getattr(game, "ost_path", "") or "").strip()
-        if ost:
-            self.ost_player.play_file(ost)
-        else:
-            self.ost_player.stop()
-
     def _open_gamepad_guide_menu(self) -> None:
         if QApplication.activeModalWidget() is not None:
             return
@@ -2851,7 +2830,6 @@ class MainWindow(QMainWindow):
             ("gp:play", "Lanzar juego seleccionado"),
             ("gp:view3d", "Cambiar modo de exposición 3D"),
             ("act:fullscreen", "Alternar modo Consola / TV (F11)"),
-            ("gp:mute", "Silenciar / Activar música OST"),
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
             ("nav:stats", "Ir a Estadísticas / Tu Año en Umbral"),
@@ -2872,8 +2850,6 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"Vista 3D: {mode}")
         elif aid == "act:fullscreen":
             self.toggle_fullscreen_mode()
-        elif aid == "gp:mute":
-            self._toggle_ost_mute()
         elif aid.startswith("nav:"):
             self._navigate(aid.split(":", 1)[1])
         elif aid == "gp:quit":

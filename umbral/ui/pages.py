@@ -400,8 +400,6 @@ class LibraryPage(QWidget):
     context_requested = Signal(object, object)
     add_requested = Signal()
     backdrop_change_requested = Signal(object)
-    ost_mute_toggled = Signal()
-    selection_changed = Signal(object)
 
     def __init__(self, store: Store, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -475,25 +473,17 @@ class LibraryPage(QWidget):
         self.display_mode_combo = QComboBox()
         self.display_mode_combo.setFocusPolicy(Qt.NoFocus)
         for dm_key, dm_label in (
+            ("carousel", "Carrusel"),
             ("shelf", "Estantería"),
             ("showcase", "Vitrina"),
             ("wall", "Muro 3D"),
-            ("carousel", "Carrusel"),
         ):
             self.display_mode_combo.addItem(dm_label, dm_key)
-        saved_dm = str(store.settings.get("display_mode", "shelf"))
+        saved_dm = str(store.settings.get("display_mode", "carousel"))
         dm_idx = self.display_mode_combo.findData(saved_dm)
         self.display_mode_combo.setCurrentIndex(dm_idx if dm_idx >= 0 else 0)
         self.display_mode_combo.currentIndexChanged.connect(self._on_display_mode_changed)
         top_row.addWidget(self.display_mode_combo, 0, Qt.AlignVCenter)
-
-        self.ost_mute_btn = QPushButton("🔊 OST")
-        self.ost_mute_btn.setObjectName("ghost")
-        self.ost_mute_btn.setCursor(Qt.PointingHandCursor)
-        self.ost_mute_btn.setFocusPolicy(Qt.NoFocus)
-        self.ost_mute_btn.setToolTip("Silenciar / activar música OST")
-        self.ost_mute_btn.clicked.connect(self._toggle_ost_mute)
-        top_row.addWidget(self.ost_mute_btn, 0, Qt.AlignVCenter)
 
         self.filters_button = UmbralButton("Filtros  ▾", icon_name="filter", icon_size=14)
         self.filters_button.setObjectName("filterBtn")
@@ -507,13 +497,12 @@ class LibraryPage(QWidget):
         self._sync_filters_ui()
 
         self.canvas = ShelfCanvas(self)
-        self.canvas.set_display_mode(str(store.settings.get("display_mode", "shelf")))
+        self.canvas.set_display_mode(str(store.settings.get("display_mode", "carousel")))
         self.canvas.set_halo_enabled(bool(store.settings.get("shelf_halo", True)))
         self.canvas.activated.connect(self.play_requested)
         self.canvas.details_requested.connect(self.details_requested)
         self.canvas.context_requested.connect(self.context_requested)
         self.canvas.selection_changed.connect(self._on_selection)
-        self.canvas.selection_changed.connect(self.selection_changed)
         self.canvas.flipped_changed.connect(self._on_flipped_changed)
         self.canvas.back_zoom_changed.connect(self._on_back_zoom_changed)
         self.canvas.case_open_changed.connect(self._on_case_open_changed)
@@ -700,13 +689,7 @@ class LibraryPage(QWidget):
     def cycle_display_mode(self) -> str:
         idx = (self.display_mode_combo.currentIndex() + 1) % self.display_mode_combo.count()
         self.display_mode_combo.setCurrentIndex(idx)
-        return str(self.display_mode_combo.currentData() or "shelf")
-
-    def _toggle_ost_mute(self) -> None:
-        self.ost_mute_toggled.emit()
-
-    def set_ost_muted(self, muted: bool) -> None:
-        self.ost_mute_btn.setText("🔇 OST" if muted else "🔊 OST")
+        return str(self.display_mode_combo.currentData() or "carousel")
 
     def set_chrome_insets(self, left: int, top: int) -> None:
         self._inset_left = max(0, int(left))

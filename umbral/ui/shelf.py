@@ -667,7 +667,12 @@ class ShelfCanvas(QWidget):
         self._right_dragging = False
         self._suppress_context_menu = False
         self._stage_style = "default"
-        self._display_mode = "shelf"
+        self._display_mode = "carousel"
+        self._mode_scroll_y = 0.0
+        self._mode_max_scroll_y = 0.0
+        self._mode_rects: dict[int, QRectF] = {}
+        self._showcase_prev_rect = QRectF()
+        self._showcase_next_rect = QRectF()
 
         import random as _rnd
 
@@ -1065,11 +1070,15 @@ class ShelfCanvas(QWidget):
         return self._display_mode
 
     def set_display_mode(self, mode: str) -> None:
-        clean = (mode or "shelf").strip().lower()
+        clean = (mode or "carousel").strip().lower()
         if clean not in {"shelf", "showcase", "wall", "carousel"}:
-            clean = "shelf"
+            clean = "carousel"
         if self._display_mode != clean:
             self._display_mode = clean
+            self._mode_scroll_y = 0.0
+            self._mode_rects.clear()
+            self._showcase_prev_rect = QRectF()
+            self._showcase_next_rect = QRectF()
             self.update()
 
     def set_stage_style(self, stage: str) -> None:
@@ -1158,6 +1167,21 @@ class ShelfCanvas(QWidget):
                     )
                     self._back_max_scroll = max_scroll
                     self.update()
+            event.accept()
+            return
+        dy = event.angleDelta().y()
+        if dy == 0:
+            dy = event.pixelDelta().y()
+        if dy != 0:
+            mode = getattr(self, "_display_mode", "carousel")
+            if mode in {"shelf", "wall"} and self._mode_max_scroll_y > 0.0:
+                self._mode_scroll_y = max(
+                    0.0,
+                    min(self._mode_max_scroll_y, self._mode_scroll_y + (-48.0 if dy > 0 else 48.0)),
+                )
+                self.update()
+            elif mode == "showcase":
+                self.step(-1 if dy > 0 else 1)
         event.accept()
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - API de Qt
@@ -1369,6 +1393,15 @@ class ShelfCanvas(QWidget):
                 self.setCursor(Qt.PointingHandCursor if position >= 0 else Qt.ArrowCursor)
                 event.accept()
                 return
+            if getattr(self, "_display_mode", "carousel") == "showcase":
+                if self._showcase_prev_rect.contains(event.position()):
+                    self.step(-1)
+                    event.accept()
+                    return
+                if self._showcase_next_rect.contains(event.position()):
+                    self.step(1)
+                    event.accept()
+                    return
             position = self._hit_test(event.position())
             if position == self.index and position >= 0:
                 if self.is_case_open():
@@ -1390,6 +1423,15 @@ class ShelfCanvas(QWidget):
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - API de Qt
         if event.button() == Qt.LeftButton:
+            if getattr(self, "_display_mode", "carousel") == "showcase":
+                if self._showcase_prev_rect.contains(event.position()):
+                    self.step(-1)
+                    event.accept()
+                    return
+                if self._showcase_next_rect.contains(event.position()):
+                    self.step(1)
+                    event.accept()
+                    return
             position = self._hit_test(event.position())
             if position == self.index and position >= 0:
                 game = self.current_game()
@@ -1427,55 +1469,6 @@ class ShelfCanvas(QWidget):
     def _slot_geometry(self, position: float, gap: float, cover_w: float):
         offset = position - self._float
         distance = abs(offset)
-        mode = getattr(self, "_display_mode", "shelf")
-        if mode == "wall":
-            if distance > 5.2:
-                return None
-            lateral = gap * 0.92 * offset
-            depth = 1.0 / (1.0 + distance * 0.14)
-            focus = max(0.0, 1.0 - min(1.0, distance))
-            lift = _smooth(focus) * (cover_w * 0.024) + focus * self._hover_lift * (cover_w * 0.016)
-            return {
-                "x": lateral,
-                "scale": 0.72 + 0.24 * depth,
-                "dim": min(0.45, distance * 0.12),
-                "lift": lift,
-                "focus": focus,
-                "distance": distance,
-                "turn": max(-0.35, min(0.35, offset * 0.12)),
-            }
-        if mode == "showcase":
-            if distance > 2.4:
-                return None
-            lateral = gap * 1.25 * offset
-            depth = 1.0 / (1.0 + distance * 0.78)
-            focus = max(0.0, 1.0 - min(1.0, distance))
-            lift = _smooth(focus) * (cover_w * 0.05) + focus * self._hover_lift * (cover_w * 0.02)
-            return {
-                "x": lateral,
-                "scale": (0.44 + 0.68 * depth),
-                "dim": min(0.78, distance * 0.42),
-                "lift": lift,
-                "focus": focus,
-                "distance": distance,
-                "turn": 0.0,
-            }
-        if mode == "carousel":
-            if distance > 3.6:
-                return None
-            lateral = gap * 0.76 * offset
-            depth = 1.0 / (1.0 + distance * 0.62)
-            focus = max(0.0, 1.0 - min(1.0, distance))
-            lift = _smooth(focus) * (cover_w * 0.036) + focus * self._hover_lift * (cover_w * 0.016)
-            return {
-                "x": lateral,
-                "scale": 0.48 + 0.54 * depth,
-                "dim": min(0.68, distance * 0.26),
-                "lift": lift,
-                "focus": focus,
-                "distance": distance,
-                "turn": max(-1.0, min(1.0, offset * 1.45)),
-            }
         if distance > 3.2:
             return None
         lateral = gap * offset * (1.0 + distance * 0.04) + math.copysign(1.0, offset) * distance * distance * gap * 0.06
@@ -1512,6 +1505,16 @@ class ShelfCanvas(QWidget):
 
     def _hit_test(self, point: QPointF) -> int:
         if not self.items:
+            return -1
+        mode = getattr(self, "_display_mode", "carousel")
+        if mode != "carousel" and self._mode_rects:
+            # Check selected item first (since in bookshelf mode it pops forward)
+            sel_rect = self._mode_rects.get(self.index)
+            if sel_rect is not None and sel_rect.contains(point):
+                return self.index
+            for pos, rect in self._mode_rects.items():
+                if rect.contains(point):
+                    return pos
             return -1
         center_x, center_y, cover_w, cover_h, gap = self._layout()
         if 0 <= self.index < len(self.items) and self._back_zoom > 0.005:
@@ -1635,6 +1638,19 @@ class ShelfCanvas(QWidget):
         current_item = self._current_item()
 
         self._paint_backdrop(painter, current_item, center_x, center_y, cover_w, cover_h)
+        mode = getattr(self, "_display_mode", "carousel")
+        if mode == "shelf":
+            self._paint_bookshelf_mode(painter, current_item, center_x, center_y, cover_w, cover_h)
+            painter.end()
+            return
+        if mode == "showcase":
+            self._paint_showcase_mode(painter, current_item, center_x, center_y, cover_w, cover_h)
+            painter.end()
+            return
+        if mode == "wall":
+            self._paint_wall_mosaic_mode(painter, current_item, center_x, center_y, cover_w, cover_h)
+            painter.end()
+            return
         self._paint_floor(painter, current_item, center_x, center_y, cover_w, cover_h)
 
         order: list[tuple[int, float, dict]] = []
@@ -1676,6 +1692,338 @@ class ShelfCanvas(QWidget):
             )
 
         painter.end()
+
+    def _paint_bookshelf_mode(
+        self,
+        painter: QPainter,
+        current_item: Optional[ShelfItem],
+        center_x: float,
+        center_y: float,
+        cover_w: float,
+        cover_h: float,
+    ) -> None:
+        """Real bookshelf with horizontal shelves; cases stand spine-out like books, selected pops & turns to face you."""
+        self._mode_rects.clear()
+        if not self.items:
+            return
+        style = active_style()
+        top_offset = max(92.0, float(self._inset_top) + 18.0)
+        left_pad = max(36.0, float(self._inset_left) + 36.0)
+        avail_w = max(240.0, float(self.width()) - left_pad - 36.0)
+        book_h = max(118.0, min(168.0, cover_h * 0.56))
+        book_w = book_h * 0.72
+        spine_slot = 34.0
+        cols = max(4, int((avail_w - 40.0) // spine_slot))
+        row_h = book_h + 44.0
+        rows = (len(self.items) + cols - 1) // cols
+        view_h = max(200.0, float(self.height()) - top_offset - 36.0)
+        total_h = rows * row_h + 30.0
+        self._mode_max_scroll_y = max(0.0, total_h - view_h)
+        # Keep selected shelf visible when stepping via keyboard/gamepad
+        sel_row = self.index // cols
+        sel_y = sel_row * row_h
+        if sel_y < self._mode_scroll_y:
+            self._mode_scroll_y = float(sel_y)
+        elif sel_y + row_h > self._mode_scroll_y + view_h:
+            self._mode_scroll_y = min(self._mode_max_scroll_y, float(sel_y + row_h - view_h))
+        self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
+
+        painter.save()
+        painter.setClipRect(QRectF(left_pad - 16.0, top_offset - 10.0, avail_w + 32.0, view_h + 24.0))
+        sel_draw_info = None
+        for r in range(rows):
+            shelf_bottom = top_offset + (r + 1) * row_h - 14.0 - self._mode_scroll_y
+            if shelf_bottom < top_offset - 40.0 or shelf_bottom - row_h > self.height() + 40.0:
+                continue
+            # Draw wooden/glass shelf plank
+            plank_rect = QRectF(left_pad - 10.0, shelf_bottom - 2.0, avail_w + 20.0, 12.0)
+            plank_grad = QLinearGradient(0, plank_rect.top(), 0, plank_rect.bottom())
+            plank_grad.setColorAt(0.0, QColor(style.surface_3))
+            plank_grad.setColorAt(1.0, QColor(style.bg))
+            painter.setPen(QPen(QColor(style.border), 1.0))
+            painter.setBrush(plank_grad)
+            painter.drawRoundedRect(plank_rect, 3.0, 3.0)
+
+            start_i = r * cols
+            end_i = min(len(self.items), start_i + cols)
+            row_start_x = left_pad + 18.0
+            for c_idx, pos in enumerate(range(start_i, end_i)):
+                item = self.items[pos]
+                bx = row_start_x + c_idx * spine_slot
+                by = shelf_bottom - book_h
+                target = QRectF(bx, by, book_w, book_h)
+                hit_rect = QRectF(bx + book_w * 0.34, by, spine_slot, book_h)
+                if pos == self.index:
+                    pop_w = book_w * 1.32
+                    pop_h = book_h * 1.32
+                    pop_rect = QRectF(
+                        hit_rect.center().x() - pop_w / 2.0,
+                        shelf_bottom - pop_h + 12.0,
+                        pop_w,
+                        pop_h,
+                    )
+                    self._mode_rects[pos] = pop_rect
+                    sel_draw_info = (item, pop_rect)
+                    continue
+                self._mode_rects[pos] = hit_rect
+                gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+                    item,
+                    {"focus": 0.25, "distance": 1.0, "dim": 0.1, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                    center_x,
+                    center_y,
+                    book_w,
+                    book_h,
+                    selected=False,
+                    override_target=target,
+                    override_ry=84.0,
+                )
+                if gl_pix is not None and not gl_pix.isNull():
+                    dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+
+        if sel_draw_info is not None:
+            s_item, pop_rect = sel_draw_info
+            gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+                s_item,
+                {"focus": 1.0, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                center_x,
+                center_y,
+                pop_rect.width(),
+                pop_rect.height(),
+                selected=True,
+                override_target=pop_rect,
+                override_ry=0.0,
+            )
+            if gl_pix is not None and not gl_pix.isNull():
+                dr = QRectF(pop_rect.center().x() - out_w / 2.0, pop_rect.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+        painter.restore()
+
+    def _paint_showcase_mode(
+        self,
+        painter: QPainter,
+        current_item: Optional[ShelfItem],
+        center_x: float,
+        center_y: float,
+        cover_w: float,
+        cover_h: float,
+    ) -> None:
+        """Museum pedestal mode: single hero case on an illuminated pedestal + floating exhibit plaque."""
+        self._mode_rects.clear()
+        self._showcase_prev_rect = QRectF()
+        self._showcase_next_rect = QRectF()
+        if current_item is None:
+            return
+        style = active_style()
+        top_offset = max(92.0, float(self._inset_top) + 16.0)
+        left_pad = max(28.0, float(self._inset_left) + 28.0)
+        avail_w = max(420.0, float(self.width()) - left_pad - 28.0)
+        avail_h = max(260.0, float(self.height()) - top_offset - 56.0)
+
+        case_h = min(avail_h * 0.78, cover_h * 1.18)
+        case_w = case_h * 0.72 * current_item.profile.w_scale / max(0.5, current_item.profile.h_scale)
+        pedestal_cx = left_pad + avail_w * 0.28
+        pedestal_bottom = top_offset + avail_h * 0.84
+
+        # Dramatic overhead museum spotlight
+        spot = QRadialGradient(pedestal_cx, top_offset + avail_h * 0.38, case_h * 1.1)
+        accent_c = QColor(style.accent)
+        spot.setColorAt(0.0, QColor(accent_c.red(), accent_c.green(), accent_c.blue(), 64))
+        spot.setColorAt(0.55, QColor(255, 255, 255, 18))
+        spot.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.fillRect(self.rect(), spot)
+
+        # Draw museum pedestal base
+        ped_w = max(case_w * 1.45, 210.0)
+        ped_rect = QRectF(pedestal_cx - ped_w / 2.0, pedestal_bottom - 14.0, ped_w, 34.0)
+        ped_grad = QLinearGradient(ped_rect.left(), ped_rect.top(), ped_rect.right(), ped_rect.bottom())
+        ped_grad.setColorAt(0.0, QColor(style.surface_3))
+        ped_grad.setColorAt(0.5, QColor(style.surface_2))
+        ped_grad.setColorAt(1.0, QColor(style.bg))
+        painter.setPen(QPen(QColor(style.accent), 1.4))
+        painter.setBrush(ped_grad)
+        painter.drawRoundedRect(ped_rect, 8.0, 8.0)
+
+        target = QRectF(pedestal_cx - case_w / 2.0, pedestal_bottom - 18.0 - case_h, case_w, case_h)
+        self._mode_rects[self.index] = target
+        ry = -14.0 + self._tilt_x * 22.0
+        gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+            current_item,
+            {"focus": 1.0, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+            center_x,
+            center_y,
+            case_w,
+            case_h,
+            selected=True,
+            override_target=target,
+            override_ry=ry,
+        )
+        if gl_pix is not None and not gl_pix.isNull():
+            dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
+            painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+
+        # Floating museum exhibit plaque on the right
+        plaque_x = left_pad + avail_w * 0.52
+        plaque_w = max(240.0, avail_w * 0.44)
+        plaque_h = min(avail_h * 0.80, 360.0)
+        plaque_y = top_offset + (avail_h - plaque_h) * 0.42
+        plaque = QRectF(plaque_x, plaque_y, plaque_w, plaque_h)
+        painter.setPen(QPen(QColor(style.border), 1.2))
+        p_bg = QColor(style.surface)
+        p_bg.setAlpha(225)
+        painter.setBrush(p_bg)
+        painter.drawRoundedRect(plaque, 12.0, 12.0)
+
+        g = current_item.game
+        pad = 20.0
+        painter.setPen(QColor(style.accent))
+        painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        meta_txt = f"{(g.system or 'PC').upper()}  ·  {g.year or '—'}  ·  {g.genre or 'Colección'}"
+        painter.drawText(QRectF(plaque.left() + pad, plaque.top() + 18.0, plaque_w - pad * 2, 20.0), Qt.AlignLeft | Qt.AlignVCenter, meta_txt)
+
+        painter.setPen(QColor(style.text))
+        t_font = QFont(style.heading_font or UI_FONT, 17, QFont.Bold)
+        painter.setFont(t_font)
+        painter.drawText(QRectF(plaque.left() + pad, plaque.top() + 42.0, plaque_w - pad * 2, 54.0), Qt.AlignLeft | Qt.TextWordWrap, g.title)
+
+        painter.setPen(QColor(style.accent_2))
+        painter.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
+        stats_parts = [f"⏱ {g.playtime_text}", f"Sesiones: {g.sessions}"]
+        if float(getattr(g, "hltb_main_hours", 0.0) or 0.0) > 0:
+            stats_parts.append(f"HLTB: {g.hltb_main_hours:g} h")
+        if int(getattr(g, "achievements_total", 0) or 0) > 0:
+            stats_parts.append(f"Logros: {g.achievements_unlocked}/{g.achievements_total}")
+        painter.drawText(QRectF(plaque.left() + pad, plaque.top() + 102.0, plaque_w - pad * 2, 24.0), Qt.AlignLeft | Qt.AlignVCenter, "   ·   ".join(stats_parts))
+
+        painter.setPen(QColor(style.muted))
+        painter.setFont(QFont("Segoe UI", 10))
+        desc = g.description or "Sin descripción registrada todavía."
+        painter.drawText(QRectF(plaque.left() + pad, plaque.top() + 136.0, plaque_w - pad * 2, plaque_h - 156.0), Qt.AlignLeft | Qt.TextWordWrap, desc)
+
+        # Bottom piece switcher buttons
+        nav_y = pedestal_bottom + 28.0
+        btn_w = 112.0
+        btn_h = 30.0
+        mid_x = left_pad + avail_w * 0.5
+        self._showcase_prev_rect = QRectF(mid_x - btn_w - 54.0, nav_y, btn_w, btn_h)
+        self._showcase_next_rect = QRectF(mid_x + 54.0, nav_y, btn_w, btn_h)
+        for rect_b, lbl in ((self._showcase_prev_rect, "◀ Anterior"), (self._showcase_next_rect, "Siguiente ▶")):
+            painter.setPen(QPen(QColor(style.border), 1.0))
+            painter.setBrush(QColor(style.surface_2))
+            painter.drawRoundedRect(rect_b, 8.0, 8.0)
+            painter.setPen(QColor(style.text))
+            painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
+            painter.drawText(rect_b, Qt.AlignCenter, lbl)
+        painter.setPen(QColor(style.muted))
+        painter.drawText(QRectF(mid_x - 50.0, nav_y, 100.0, btn_h), Qt.AlignCenter, f"{self.index + 1} / {len(self.items)}")
+
+    def _paint_wall_mosaic_mode(
+        self,
+        painter: QPainter,
+        current_item: Optional[ShelfItem],
+        center_x: float,
+        center_y: float,
+        cover_w: float,
+        cover_h: float,
+    ) -> None:
+        """Dynamic 3D Wall Mosaic: size scales by playtime (most played = large feature tiles, unplayed = compact)."""
+        self._mode_rects.clear()
+        if not self.items:
+            return
+        style = active_style()
+        top_offset = max(92.0, float(self._inset_top) + 16.0)
+        left_pad = max(32.0, float(self._inset_left) + 32.0)
+        avail_w = max(280.0, float(self.width()) - left_pad - 32.0)
+        view_h = max(200.0, float(self.height()) - top_offset - 28.0)
+
+        max_pt = max((int(it.game.playtime_seconds or 0) for it in self.items), default=0)
+        base_h = max(112.0, min(155.0, cover_h * 0.50))
+        gap_x = 18.0
+        gap_y = 20.0
+
+        # Pack items dynamically into rows
+        rows_layout: list[tuple[float, list[tuple[int, float, float]]]] = []
+        cur_row: list[tuple[int, float, float]] = []
+        cur_w = 0.0
+        cur_max_h = 0.0
+        for pos, item in enumerate(self.items):
+            pt = int(item.game.playtime_seconds or 0)
+            if max_pt > 0 and (pt >= max_pt * 0.55 or pt >= 7200):
+                mult = 1.32
+            elif pt > 0:
+                mult = 1.06
+            else:
+                mult = 0.84
+            ih = base_h * mult
+            iw = ih * 0.72 * item.profile.w_scale / max(0.5, item.profile.h_scale)
+            needed = iw if not cur_row else cur_w + gap_x + iw
+            if cur_row and needed > avail_w:
+                rows_layout.append((cur_max_h, cur_row))
+                cur_row = [(pos, iw, ih)]
+                cur_w = iw
+                cur_max_h = ih
+            else:
+                cur_row.append((pos, iw, ih))
+                cur_w = needed
+                cur_max_h = max(cur_max_h, ih)
+        if cur_row:
+            rows_layout.append((cur_max_h, cur_row))
+
+        total_h = sum(rh + gap_y for rh, _ in rows_layout) + 20.0
+        self._mode_max_scroll_y = max(0.0, total_h - view_h)
+        # Ensure selected row is visible
+        y_acc = 0.0
+        for rh, row_items in rows_layout:
+            if any(p == self.index for p, _, _ in row_items):
+                if y_acc < self._mode_scroll_y:
+                    self._mode_scroll_y = y_acc
+                elif y_acc + rh > self._mode_scroll_y + view_h:
+                    self._mode_scroll_y = min(self._mode_max_scroll_y, y_acc + rh - view_h)
+                break
+            y_acc += rh + gap_y
+        self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
+
+        painter.save()
+        painter.setClipRect(QRectF(left_pad - 12.0, top_offset - 8.0, avail_w + 24.0, view_h + 16.0))
+        y_cursor = top_offset - self._mode_scroll_y
+        for rh, row_items in rows_layout:
+            if y_cursor + rh < top_offset - 20.0:
+                y_cursor += rh + gap_y
+                continue
+            if y_cursor > self.height() + 20.0:
+                break
+            row_w = sum(iw for _, iw, _ in row_items) + gap_x * max(0, len(row_items) - 1)
+            x_cursor = left_pad + max(0.0, (avail_w - row_w) / 2.0)
+            for pos, iw, ih in row_items:
+                item = self.items[pos]
+                sel = pos == self.index
+                scale_f = 1.08 if sel else 1.0
+                dw = iw * scale_f
+                dh = ih * scale_f
+                target = QRectF(x_cursor + (iw - dw) / 2.0, y_cursor + (rh - dh), dw, dh)
+                self._mode_rects[pos] = target
+                ry = (self._tilt_x * 16.0) if sel else 0.0
+                gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+                    item,
+                    {"focus": 1.0 if sel else 0.5, "distance": 0.0 if sel else 0.8, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                    center_x,
+                    center_y,
+                    dw,
+                    dh,
+                    selected=sel,
+                    override_target=target,
+                    override_ry=ry,
+                )
+                if gl_pix is not None and not gl_pix.isNull():
+                    dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                if sel:
+                    painter.setPen(QPen(QColor(style.accent), 2.0))
+                    painter.setBrush(Qt.NoBrush)
+                    painter.drawRoundedRect(target.adjusted(-3.0, -3.0, 3.0, 3.0), 8.0, 8.0)
+                x_cursor += iw + gap_x
+            y_cursor += rh + gap_y
+        painter.restore()
 
     def _blended_dominant(self, current_item: Optional[ShelfItem]) -> QColor:
         fallback = QColor(active_style().accent)
@@ -2688,8 +3036,10 @@ class ShelfCanvas(QWidget):
         cover_w: float,
         cover_h: float,
         selected: bool,
+        override_target: Optional[QRectF] = None,
+        override_ry: Optional[float] = None,
     ) -> tuple[Optional[QPixmap], QRectF, int, int, float, float, float, float, float]:
-        target = self._case_rect(item, geometry, center_x, center_y, cover_w, cover_h)
+        target = override_target if override_target is not None else self._case_rect(item, geometry, center_x, center_y, cover_w, cover_h)
         flip = self._flip_angle if selected else 0.0
         cos_scale = max(0.06, abs(math.cos(flip * math.pi)))
         turn = float(geometry.get("turn", 0.0))
@@ -2742,7 +3092,7 @@ class ShelfCanvas(QWidget):
             render_tw = float(base_w)
             render_th = float(base_h)
             ry_step = 2.5
-        ry = -(turn * 34.0) + (flip * 180.0) + hover_x * 18.0 + inspect_yaw
+        ry = float(override_ry) if override_ry is not None else (-(turn * 34.0) + (flip * 180.0) + hover_x * 18.0 + inspect_yaw)
         rx = -hover_y * 14.0 + inspect_pitch
         light_dir = (
             round(0.45 + hover_x * 0.55, 1),

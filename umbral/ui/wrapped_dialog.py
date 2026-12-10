@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
 )
 
 from ..store import Store, format_seconds
-from .ost import OstPlayer
 from .sfx import play_ui_sound
 from .style import active as active_style
 from .widgets import CoverArt
@@ -125,7 +124,6 @@ class AnnualSummaryDialog(QDialog):
         self._slide_index = 0
         self._paused = False
         self._auto_ticks = 0
-        self._ost = OstPlayer(self)
         self._count_anim: Optional[QVariantAnimation] = None
         self._intro_value_lbl: Optional[QLabel] = None
         self._stats: dict = {}
@@ -147,12 +145,6 @@ class AnnualSummaryDialog(QDialog):
         self.period_combo.currentIndexChanged.connect(self._reload_period)
         ctrl.addWidget(self.period_combo)
         ctrl.addStretch(1)
-
-        self.mute_btn = QPushButton("🔊 OST")
-        self.mute_btn.setObjectName("ghost")
-        self.mute_btn.setCursor(Qt.PointingHandCursor)
-        self.mute_btn.clicked.connect(self._toggle_mute)
-        ctrl.addWidget(self.mute_btn)
 
         self.pause_btn = QPushButton("⏸")
         self.pause_btn.setObjectName("ghost")
@@ -268,12 +260,6 @@ class AnnualSummaryDialog(QDialog):
             self._slide_summary_card,
         ):
             self.stack.addWidget(builder())
-
-        top_games = self._stats.get("top_games") or []
-        if top_games:
-            top_ost = (getattr(top_games[0][0], "ost_path", "") or "").strip()
-            if top_ost:
-                self._ost.play_file(top_ost)
 
         self._show_slide(0)
 
@@ -522,10 +508,6 @@ class AnnualSummaryDialog(QDialog):
         self._paused = not self._paused
         self.pause_btn.setText("▶" if self._paused else "⏸")
 
-    def _toggle_mute(self) -> None:
-        muted = self._ost.toggle_mute()
-        self.mute_btn.setText("🔇 OST" if muted else "🔊 OST")
-
     def _export_current_png(self) -> None:
         was_paused = self._paused
         self._paused = True
@@ -559,5 +541,4 @@ class AnnualSummaryDialog(QDialog):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self._auto_timer.stop()
-        self._ost.stop()
         super().closeEvent(event)

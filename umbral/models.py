@@ -62,7 +62,6 @@ class Game:
     case_color: str = ""
     disc_label_path: str = ""
     stickers: list[str] = field(default_factory=list)
-    ost_path: str = ""
     save_dir: str = ""
 
     def __post_init__(self) -> None:
