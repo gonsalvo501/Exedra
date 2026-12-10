@@ -47,18 +47,45 @@ def test_save_backup_creates_zip_prunes_and_mirrors(tmp_path, monkeypatch):
 
 
 def test_shelf_display_modes():
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QMouseEvent
+
     _app = QApplication.instance() or QApplication([])
     canvas = ShelfCanvas()
     assert canvas.display_mode() == "carousel"
     canvas.set_games([
         Game(id="g1", title="Zelda", system="Ports", system_key="ports", playtime_seconds=7200),
         Game(id="g2", title="Hades", system="Steam", system_key="steam", playtime_seconds=1200),
+        Game(id="g3", title="Portal", system="Steam", system_key="steam", playtime_seconds=0),
     ])
-    canvas.resize(900, 560)
+    canvas.resize(1100, 760)
+    canvas.show()
+    _app.processEvents()
+    canvas.set_chrome_insets(200, 20, bottom=180, header=76)
     for mode in ("carousel", "shelf", "showcase", "wall"):
         canvas.set_display_mode(mode)
         assert canvas.display_mode() == mode
         canvas.repaint()
+
+    # Check safe bounds and hover selection + growth in wall and shelf modes
+    selected_titles: list[str] = []
+    canvas.selection_changed.connect(lambda g: selected_titles.append(g.title))
+    for mode in ("wall", "shelf"):
+        canvas.index = 0
+        canvas.set_display_mode(mode)
+        canvas.repaint()
+        for rect in canvas._mode_rects.values():
+            assert rect.top() >= 96.0 - 1.0
+            assert rect.bottom() <= 760.0 - 180.0 + 1.0
+        rect_g2 = canvas._mode_rects[1]
+        base_w = rect_g2.width()
+        mv = QMouseEvent(QEvent.MouseMove, rect_g2.center(), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        canvas.mouseMoveEvent(mv)
+        canvas._hover_lift = 1.0
+        canvas.repaint()
+        assert canvas.index == 1
+        assert selected_titles[-1] == "Hades"
+        assert canvas._mode_rects[1].width() > base_w
     canvas.close()
 
 

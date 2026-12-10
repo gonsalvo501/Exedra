@@ -670,6 +670,7 @@ class ShelfCanvas(QWidget):
         self._display_mode = "carousel"
         self._mode_scroll_y = 0.0
         self._mode_max_scroll_y = 0.0
+        self._mode_ensure_visible = False
         self._mode_rects: dict[int, QRectF] = {}
         self._showcase_prev_rect = QRectF()
         self._showcase_next_rect = QRectF()
@@ -1075,6 +1076,7 @@ class ShelfCanvas(QWidget):
             clean = "carousel"
         if self._display_mode != clean:
             self._display_mode = clean
+            self._hover_index = -1
             self._mode_scroll_y = 0.0
             self._mode_rects.clear()
             self._showcase_prev_rect = QRectF()
@@ -1090,6 +1092,8 @@ class ShelfCanvas(QWidget):
             self.update()
 
     def _trim_item_caches(self) -> None:
+        if getattr(self, "_display_mode", "carousel") in ("shelf", "wall"):
+            return
         large_lib = len(self.items) > 24
         for idx, item in enumerate(self.items):
             dist = abs(idx - self.index)
@@ -1120,6 +1124,7 @@ class ShelfCanvas(QWidget):
         if new_index != old_index:
             self._back_scroll = 0.0
             self._back_max_scroll = 0.0
+            self._mode_ensure_visible = True
             self._trim_item_caches()
             self._start_backdrop_transition(previous_item, current_item)
             play_ui_sound("step")
@@ -1310,17 +1315,42 @@ class ShelfCanvas(QWidget):
                 return
 
         position = self._hit_test(point)
+        mode = getattr(self, "_display_mode", "carousel")
         if position != self._hover_index:
             self._hover_index = position
-            lift = 0.0 if position < 0 else 1.0
-            self._hover_anim.stop()
-            if is_reduced_motion():
-                self._hover_lift = lift
-                self.update()
+            if (
+                mode in ("wall", "shelf")
+                and position >= 0
+                and not self.is_case_open()
+                and not self.is_back_zoomed()
+                and not self._launching_anim
+            ):
+                if position != self.index:
+                    prev_item = self._current_item()
+                    self.index = position
+                    self._float = float(position)
+                    self._reset_flip()
+                    self._mode_ensure_visible = False
+                    self._start_backdrop_transition(prev_item, self._current_item())
+                    self._emit_selection()
+                self._hover_anim.stop()
+                if is_reduced_motion():
+                    self._hover_lift = 1.0
+                    self.update()
+                else:
+                    self._hover_anim.setStartValue(0.2 if position >= 0 else self._hover_lift)
+                    self._hover_anim.setEndValue(1.0)
+                    self._hover_anim.start()
             else:
-                self._hover_anim.setStartValue(self._hover_lift)
-                self._hover_anim.setEndValue(lift)
-                self._hover_anim.start()
+                lift = 0.0 if position < 0 else 1.0
+                self._hover_anim.stop()
+                if is_reduced_motion():
+                    self._hover_lift = lift
+                    self.update()
+                else:
+                    self._hover_anim.setStartValue(self._hover_lift)
+                    self._hover_anim.setEndValue(lift)
+                    self._hover_anim.start()
         self._tilt_target_x = 0.0
         self._tilt_target_y = 0.0
         self._tilt_x = 0.0
@@ -1707,33 +1737,36 @@ class ShelfCanvas(QWidget):
         if not self.items:
             return
         style = active_style()
-        top_offset = max(92.0, float(self._inset_top) + 18.0)
+        top_offset = max(92.0, float(self._inset_top + self._inset_header) + 18.0)
+        bottom_pad = (float(self._inset_bottom) + 14.0) if self._inset_bottom > 0 else 150.0
         left_pad = max(36.0, float(self._inset_left) + 36.0)
         avail_w = max(240.0, float(self.width()) - left_pad - 36.0)
         book_h = max(118.0, min(168.0, cover_h * 0.56))
         book_w = book_h * 0.72
         spine_slot = 34.0
-        cols = max(4, int((avail_w - 40.0) // spine_slot))
+        cols = max(4, int((avail_w - 140.0) // spine_slot))
         row_h = book_h + 44.0
         rows = (len(self.items) + cols - 1) // cols
-        view_h = max(200.0, float(self.height()) - top_offset - 36.0)
+        view_h = max(140.0, float(self.height()) - top_offset - bottom_pad)
         total_h = rows * row_h + 30.0
         self._mode_max_scroll_y = max(0.0, total_h - view_h)
         # Keep selected shelf visible when stepping via keyboard/gamepad
-        sel_row = self.index // cols
-        sel_y = sel_row * row_h
-        if sel_y < self._mode_scroll_y:
-            self._mode_scroll_y = float(sel_y)
-        elif sel_y + row_h > self._mode_scroll_y + view_h:
-            self._mode_scroll_y = min(self._mode_max_scroll_y, float(sel_y + row_h - view_h))
+        if self._mode_ensure_visible:
+            self._mode_ensure_visible = False
+            sel_row = self.index // cols
+            sel_y = sel_row * row_h
+            if sel_y < self._mode_scroll_y:
+                self._mode_scroll_y = float(sel_y)
+            elif sel_y + row_h > self._mode_scroll_y + view_h:
+                self._mode_scroll_y = min(self._mode_max_scroll_y, float(sel_y + row_h - view_h))
         self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
 
         painter.save()
-        painter.setClipRect(QRectF(left_pad - 16.0, top_offset - 10.0, avail_w + 32.0, view_h + 24.0))
+        painter.setClipRect(QRectF(left_pad - 16.0, top_offset - 8.0, avail_w + 32.0, view_h + 16.0))
         sel_draw_info = None
         for r in range(rows):
             shelf_bottom = top_offset + (r + 1) * row_h - 14.0 - self._mode_scroll_y
-            if shelf_bottom < top_offset - 40.0 or shelf_bottom - row_h > self.height() + 40.0:
+            if shelf_bottom < top_offset - 40.0 or shelf_bottom - row_h > top_offset + view_h + 40.0:
                 continue
             # Draw wooden/glass shelf plank
             plank_rect = QRectF(left_pad - 10.0, shelf_bottom - 2.0, avail_w + 20.0, 12.0)
@@ -1747,18 +1780,28 @@ class ShelfCanvas(QWidget):
             start_i = r * cols
             end_i = min(len(self.items), start_i + cols)
             row_start_x = left_pad + 18.0
+            row_has_sel = start_i <= self.index < end_i
+            sel_c = (self.index - start_i) if row_has_sel else -1
             for c_idx, pos in enumerate(range(start_i, end_i)):
                 item = self.items[pos]
-                bx = row_start_x + c_idx * spine_slot
+                shift_x = 0.0
+                if row_has_sel:
+                    if c_idx == sel_c:
+                        shift_x = book_w * 0.45
+                    elif c_idx > sel_c:
+                        shift_x = book_w * 0.90
+                bx = row_start_x + c_idx * spine_slot + shift_x
                 by = shelf_bottom - book_h
                 target = QRectF(bx, by, book_w, book_h)
                 hit_rect = QRectF(bx + book_w * 0.34, by, spine_slot, book_h)
                 if pos == self.index:
-                    pop_w = book_w * 1.32
-                    pop_h = book_h * 1.32
+                    hover_boost = 0.08 * self._hover_lift if self._hover_index == pos else 0.0
+                    pop_scale = 1.28 + hover_boost
+                    pop_w = book_w * pop_scale
+                    pop_h = book_h * pop_scale
                     pop_rect = QRectF(
                         hit_rect.center().x() - pop_w / 2.0,
-                        shelf_bottom - pop_h + 12.0,
+                        max(top_offset, shelf_bottom - pop_h + 12.0),
                         pop_w,
                         pop_h,
                     )
@@ -1815,10 +1858,11 @@ class ShelfCanvas(QWidget):
         if current_item is None:
             return
         style = active_style()
-        top_offset = max(92.0, float(self._inset_top) + 16.0)
+        top_offset = max(92.0, float(self._inset_top + self._inset_header) + 14.0)
+        bottom_pad = (float(self._inset_bottom) + 14.0) if self._inset_bottom > 0 else 150.0
         left_pad = max(28.0, float(self._inset_left) + 28.0)
         avail_w = max(420.0, float(self.width()) - left_pad - 28.0)
-        avail_h = max(260.0, float(self.height()) - top_offset - 56.0)
+        avail_h = max(180.0, float(self.height()) - top_offset - bottom_pad)
 
         case_h = min(avail_h * 0.78, cover_h * 1.18)
         case_w = case_h * 0.72 * current_item.profile.w_scale / max(0.5, current_item.profile.h_scale)
@@ -1931,10 +1975,11 @@ class ShelfCanvas(QWidget):
         if not self.items:
             return
         style = active_style()
-        top_offset = max(92.0, float(self._inset_top) + 16.0)
+        top_offset = max(92.0, float(self._inset_top + self._inset_header) + 16.0)
+        bottom_pad = (float(self._inset_bottom) + 16.0) if self._inset_bottom > 0 else 150.0
         left_pad = max(32.0, float(self._inset_left) + 32.0)
         avail_w = max(280.0, float(self.width()) - left_pad - 32.0)
-        view_h = max(200.0, float(self.height()) - top_offset - 28.0)
+        view_h = max(140.0, float(self.height()) - top_offset - bottom_pad)
 
         max_pt = max((int(it.game.playtime_seconds or 0) for it in self.items), default=0)
         base_h = max(112.0, min(155.0, cover_h * 0.50))
@@ -1971,58 +2016,87 @@ class ShelfCanvas(QWidget):
 
         total_h = sum(rh + gap_y for rh, _ in rows_layout) + 20.0
         self._mode_max_scroll_y = max(0.0, total_h - view_h)
-        # Ensure selected row is visible
-        y_acc = 0.0
-        for rh, row_items in rows_layout:
-            if any(p == self.index for p, _, _ in row_items):
-                if y_acc < self._mode_scroll_y:
-                    self._mode_scroll_y = y_acc
-                elif y_acc + rh > self._mode_scroll_y + view_h:
-                    self._mode_scroll_y = min(self._mode_max_scroll_y, y_acc + rh - view_h)
-                break
-            y_acc += rh + gap_y
+        # Ensure selected row is visible only on keyboard/step navigation
+        if self._mode_ensure_visible:
+            self._mode_ensure_visible = False
+            y_acc = 0.0
+            for rh, row_items in rows_layout:
+                if any(p == self.index for p, _, _ in row_items):
+                    if y_acc < self._mode_scroll_y:
+                        self._mode_scroll_y = y_acc
+                    elif y_acc + rh > self._mode_scroll_y + view_h:
+                        self._mode_scroll_y = min(self._mode_max_scroll_y, y_acc + rh - view_h)
+                    break
+                y_acc += rh + gap_y
         self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
 
         painter.save()
-        painter.setClipRect(QRectF(left_pad - 12.0, top_offset - 8.0, avail_w + 24.0, view_h + 16.0))
+        painter.setClipRect(QRectF(left_pad - 16.0, top_offset - 8.0, avail_w + 32.0, view_h + 16.0))
         y_cursor = top_offset - self._mode_scroll_y
+        sel_draw_info = None
         for rh, row_items in rows_layout:
             if y_cursor + rh < top_offset - 20.0:
                 y_cursor += rh + gap_y
                 continue
-            if y_cursor > self.height() + 20.0:
+            if y_cursor > top_offset + view_h + 20.0:
                 break
             row_w = sum(iw for _, iw, _ in row_items) + gap_x * max(0, len(row_items) - 1)
             x_cursor = left_pad + max(0.0, (avail_w - row_w) / 2.0)
             for pos, iw, ih in row_items:
                 item = self.items[pos]
                 sel = pos == self.index
-                scale_f = 1.08 if sel else 1.0
+                hover_boost = 0.10 * self._hover_lift if (sel and self._hover_index == pos) else 0.0
+                scale_f = (1.06 + hover_boost) if sel else 1.0
                 dw = iw * scale_f
                 dh = ih * scale_f
-                target = QRectF(x_cursor + (iw - dw) / 2.0, y_cursor + (rh - dh), dw, dh)
+                target = QRectF(
+                    x_cursor + (iw - dw) / 2.0,
+                    max(top_offset, y_cursor + (rh - dh)),
+                    dw,
+                    dh,
+                )
                 self._mode_rects[pos] = target
-                ry = (self._tilt_x * 16.0) if sel else 0.0
+                if sel:
+                    sel_draw_info = (item, target, dw, dh)
+                    x_cursor += iw + gap_x
+                    continue
                 gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
                     item,
-                    {"focus": 1.0 if sel else 0.5, "distance": 0.0 if sel else 0.8, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                    {"focus": 0.5, "distance": 0.8, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
                     center_x,
                     center_y,
                     dw,
                     dh,
-                    selected=sel,
+                    selected=False,
                     override_target=target,
-                    override_ry=ry,
+                    override_ry=0.0,
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
                     painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
-                if sel:
-                    painter.setPen(QPen(QColor(style.accent), 2.0))
-                    painter.setBrush(Qt.NoBrush)
-                    painter.drawRoundedRect(target.adjusted(-3.0, -3.0, 3.0, 3.0), 8.0, 8.0)
                 x_cursor += iw + gap_x
             y_cursor += rh + gap_y
+
+        if sel_draw_info is not None:
+            s_item, s_target, s_dw, s_dh = sel_draw_info
+            ry = self._tilt_x * 16.0
+            gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+                s_item,
+                {"focus": 1.0, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                center_x,
+                center_y,
+                s_dw,
+                s_dh,
+                selected=True,
+                override_target=s_target,
+                override_ry=ry,
+            )
+            if gl_pix is not None and not gl_pix.isNull():
+                dr = QRectF(s_target.center().x() - out_w / 2.0, s_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+            painter.setPen(QPen(QColor(style.accent), 2.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(s_target.adjusted(-3.0, -3.0, 3.0, 3.0), 8.0, 8.0)
         painter.restore()
 
     def _blended_dominant(self, current_item: Optional[ShelfItem]) -> QColor:
