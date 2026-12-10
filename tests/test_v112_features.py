@@ -83,3 +83,11 @@ def test_stats_page_heatmap_and_monthly_bars(tmp_path, monkeypatch):
     assert isinstance(page.heatmap, HeatmapWidget)
     assert "Horario favorito:" in page.habit_label.text()
     page.close()
+
+
+def test_new_sober_themes_registered_without_duplicates():
+    from umbral.ui.style import STYLE_BY_KEY, STYLES
+
+    for key in ("museum", "swiss", "leather"):
+        assert key in STYLE_BY_KEY
+    assert len({s.bg for s in STYLES}) == len(STYLES)
