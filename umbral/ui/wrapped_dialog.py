@@ -23,17 +23,21 @@ from PySide6.QtWidgets import (
 from ..store import Store, format_seconds
 from .ost import OstPlayer
 from .sfx import play_ui_sound
+from .style import active as active_style
 from .widgets import CoverArt
 
-_SLIDE_GRADIENTS = (
-    ("#1e1b4b", "#4c1d95", "#db2777"),
-    ("#064e3b", "#0f766e", "#0284c7"),
-    ("#7c2d12", "#b45309", "#f59e0b"),
-    ("#312e81", "#6d28d9", "#ec4899"),
-    ("#134e4a", "#0d9488", "#2563eb"),
-    ("#451a03", "#9a3412", "#e11d48"),
-    ("#0f172a", "#1e293b", "#312e81"),
-)
+
+def _theme_gradients() -> tuple[tuple[str, str, str], ...]:
+    s = active_style()
+    return (
+        (s.bg, s.surface, s.surface_3),
+        (s.surface, s.surface_2, s.bg),
+        (s.bg, s.surface_2, s.surface_3),
+        (s.surface_2, s.surface, s.bg),
+        (s.bg, s.surface_3, s.surface),
+        (s.surface, s.bg, s.surface_2),
+        (s.bg, s.surface, s.surface_2),
+    )
 
 
 class _StoryCanvas(QFrame):
@@ -41,13 +45,14 @@ class _StoryCanvas(QFrame):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self._colors = _SLIDE_GRADIENTS[0]
+        self._colors = _theme_gradients()[0]
 
     def set_gradient(self, colors: tuple[str, str, str]) -> None:
         self._colors = colors
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        s = active_style()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         grad = QLinearGradient(0, 0, self.width(), self.height())
@@ -55,8 +60,10 @@ class _StoryCanvas(QFrame):
         grad.setColorAt(0.5, QColor(self._colors[1]))
         grad.setColorAt(1.0, QColor(self._colors[2]))
         p.setBrush(grad)
-        p.setPen(QPen(QColor(255, 255, 255, 36), 1.0))
-        p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
+        border_col = QColor(s.border)
+        border_col.setAlpha(190)
+        p.setPen(QPen(border_col, 1.2))
+        p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 16, 16)
         p.end()
 
 
@@ -83,6 +90,7 @@ class _MonthlyBarsWidget(QWidget):
         peak = max(1, max(self._months))
         col_w = w / n
         bar_area_h = max(24.0, h - 26.0)
+        s = active_style()
         for i, val in enumerate(self._months):
             frac = val / peak if val > 0 else 0.0
             bh = max(4.0 if val > 0 else 2.0, frac * (bar_area_h - 8.0))
@@ -90,9 +98,17 @@ class _MonthlyBarsWidget(QWidget):
             bw = max(6.0, col_w * 0.64)
             by = bar_area_h - bh
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(253, 230, 138, 235) if val == peak and val > 0 else QColor(255, 255, 255, 165 if val > 0 else 42))
+            if val == peak and val > 0:
+                col = QColor(s.accent)
+            elif val > 0:
+                col = QColor(s.accent_2)
+                col.setAlpha(155)
+            else:
+                col = QColor(s.border_soft)
+                col.setAlpha(110)
+            p.setBrush(col)
             p.drawRoundedRect(int(bx), int(by), int(bw), int(bh), 4, 4)
-            p.setPen(QColor(255, 255, 255, 195))
+            p.setPen(QColor(s.muted))
             p.setFont(QFont("Segoe UI", 8, QFont.Bold))
             lbl = (self._labels[i][:3] if i < len(self._labels) else str(i + 1)).upper()
             p.drawText(int(i * col_w), int(bar_area_h + 2), int(col_w), 20, Qt.AlignCenter, lbl)
@@ -162,15 +178,16 @@ class AnnualSummaryDialog(QDialog):
         bars_row = QHBoxLayout()
         bars_row.setSpacing(4)
         self._bars: list[QProgressBar] = []
+        s = active_style()
         for _ in range(7):
             bar = QProgressBar()
             bar.setRange(0, 100)
             bar.setValue(0)
             bar.setTextVisible(False)
-            bar.setFixedHeight(4)
+            bar.setFixedHeight(3)
             bar.setStyleSheet(
-                "QProgressBar { background: rgba(255,255,255,55); border: none; border-radius: 2px; }"
-                "QProgressBar::chunk { background: #ffffff; border-radius: 2px; }"
+                f"QProgressBar {{ background: {s.border_soft}; border: none; border-radius: 2px; }}"
+                f"QProgressBar::chunk {{ background: {s.accent}; border-radius: 2px; }}"
             )
             bars_row.addWidget(bar, 1)
             self._bars.append(bar)
@@ -178,9 +195,12 @@ class AnnualSummaryDialog(QDialog):
 
         hdr = QHBoxLayout()
         self.hdr_title = QLabel(f"TU AÑO EN UMBRAL · {self._current_year}")
-        self.hdr_title.setStyleSheet("color: rgba(255,255,255,220); font-size: 11px; font-weight: 800; letter-spacing: 1px;")
+        self.hdr_title.setStyleSheet(f"color: {s.muted}; font-size: 11px; font-weight: 800; letter-spacing: 1.2px;")
         self.hdr_idx = QLabel("1 / 7")
-        self.hdr_idx.setStyleSheet("color: #ffffff; background: rgba(255,255,255,40); padding: 2px 9px; border-radius: 9px; font-size: 11px; font-weight: 700;")
+        self.hdr_idx.setStyleSheet(
+            f"color: {s.accent_2}; background: {s.surface_3}; border: 1px solid {s.border}; "
+            "padding: 2px 9px; border-radius: 9px; font-size: 11px; font-weight: 700;"
+        )
         hdr.addWidget(self.hdr_title)
         hdr.addStretch(1)
         hdr.addWidget(self.hdr_idx)
@@ -265,22 +285,26 @@ class AnnualSummaryDialog(QDialog):
         return w, lay
 
     def _kicker(self, text: str) -> QLabel:
+        s = active_style()
         lbl = QLabel(text.upper())
-        lbl.setStyleSheet("color: rgba(255,255,255,210); font-size: 12px; font-weight: 800; letter-spacing: 1.4px;")
+        lbl.setStyleSheet(f"color: {s.muted}; font-size: 11px; font-weight: 800; letter-spacing: 1.5px;")
         return lbl
 
     def _headline(self, text: str, size: int = 38) -> QLabel:
+        s = active_style()
         lbl = QLabel(text)
         lbl.setWordWrap(True)
-        lbl.setStyleSheet(f"color: #ffffff; font-size: {size}px; font-weight: 900;")
+        h_font = s.heading_font or "Cinzel"
+        lbl.setStyleSheet(f'font-family: "{h_font}"; color: {s.accent_2}; font-size: {size}px; font-weight: 700;')
         return lbl
 
     def _fact_box(self, text: str) -> QLabel:
+        s = active_style()
         lbl = QLabel(text)
         lbl.setWordWrap(True)
         lbl.setStyleSheet(
-            "color: #f8fafc; background: rgba(0,0,0,72); border: 1px solid rgba(255,255,255,42); "
-            "border-radius: 12px; padding: 12px 14px; font-size: 13px;"
+            f"color: {s.text}; background: {s.surface_2}; border: 1px solid {s.border}; "
+            "border-radius: 10px; padding: 12px 14px; font-size: 13px;"
         )
         return lbl
 
@@ -292,12 +316,13 @@ class AnnualSummaryDialog(QDialog):
         self._intro_value_lbl = self._headline(f"{total_min} min", 48)
         lay.addWidget(self._intro_value_lbl)
         total_sec = int(self._stats.get("total_seconds", 0))
+        s = active_style()
         sub = QLabel(
             f"Equivale a {format_seconds(total_sec)} repartidos en {self._stats.get('games_played', 0)} juegos "
             f"y {self._stats.get('sessions', 0)} sesiones."
         )
         sub.setWordWrap(True)
-        sub.setStyleSheet("color: rgba(255,255,255,230); font-size: 15px;")
+        sub.setStyleSheet(f"color: {s.text}; font-size: 15px;")
         lay.addWidget(sub)
         lay.addWidget(self._fact_box(f"💡 {self._stats.get('fun_fact', '')}"))
         lay.addStretch(1)
@@ -313,29 +338,30 @@ class AnnualSummaryDialog(QDialog):
             lay.addStretch(1)
             return w
 
+        s = active_style()
         for idx, (game, sec) in enumerate(top, 1):
             card = QFrame()
-            card.setStyleSheet("background: rgba(0,0,0,65); border-radius: 11px;")
+            card.setStyleSheet(f"background: {s.surface_2}; border: 1px solid {s.border_soft}; border-radius: 11px;")
             row = QHBoxLayout(card)
             row.setContentsMargins(10, 8, 12, 8)
             row.setSpacing(10)
             rank = QLabel(f"#{idx}")
             rank.setFixedWidth(26)
-            rank.setStyleSheet("color: #fde68a; font-size: 15px; font-weight: 900;")
+            rank.setStyleSheet(f"color: {s.accent}; font-size: 15px; font-weight: 900;")
             row.addWidget(rank)
             row.addWidget(CoverArt(game, width=36, height=48))
             info = QVBoxLayout()
             info.setSpacing(2)
             t = QLabel(game.title)
-            t.setStyleSheet("color: #ffffff; font-size: 13px; font-weight: 700;")
+            t.setStyleSheet(f"color: {s.text}; font-size: 13px; font-weight: 700;")
             pct = int(round((sec / total_sec) * 100))
             m = QLabel(f"{game.system} · {pct}% del total")
-            m.setStyleSheet("color: rgba(255,255,255,185); font-size: 11px;")
+            m.setStyleSheet(f"color: {s.muted}; font-size: 11px;")
             info.addWidget(t)
             info.addWidget(m)
             row.addLayout(info, 1)
             mins = QLabel(f"{sec // 60} min")
-            mins.setStyleSheet("color: #fde68a; font-size: 13px; font-weight: 800;")
+            mins.setStyleSheet(f"color: {s.accent_2}; font-size: 13px; font-weight: 800;")
             row.addWidget(mins)
             lay.addWidget(card)
 
@@ -360,9 +386,10 @@ class AnnualSummaryDialog(QDialog):
             pct = int(round((top_sec / total_sec) * 100))
             lay.addWidget(self._headline(top_sys, 38))
             lay.addWidget(self._fact_box(f"Representa el {pct}% de tu tiempo ({top_sec // 60} min exactos)."))
+            s = active_style()
             for name, sec in sorted(systems.items(), key=lambda kv: kv[1], reverse=True)[:4]:
                 lbl = QLabel(f"{name}: {format_seconds(sec)} ({sec // 60} min)")
-                lbl.setStyleSheet("color: rgba(255,255,255,230); font-size: 13px; font-weight: 600;")
+                lbl.setStyleSheet(f"color: {s.text}; font-size: 13px; font-weight: 600;")
                 lay.addWidget(lbl)
         else:
             lay.addWidget(self._headline("Sin sistemas aún", 30))
@@ -431,15 +458,16 @@ class AnnualSummaryDialog(QDialog):
             ("Mes rey / Racha", f"{self._stats.get('best_month', '—')} · {self._stats.get('streak_days', 0)} días"),
             ("Completados", str(self._stats.get("finished_count", 0))),
         ]
+        s = active_style()
         for k, v in items:
             row_f = QFrame()
-            row_f.setStyleSheet("background: rgba(0,0,0,70); border-radius: 10px;")
+            row_f.setStyleSheet(f"background: {s.surface_2}; border: 1px solid {s.border_soft}; border-radius: 10px;")
             hl = QHBoxLayout(row_f)
             hl.setContentsMargins(12, 8, 12, 8)
             kl = QLabel(k)
-            kl.setStyleSheet("color: rgba(255,255,255,180); font-size: 12px;")
+            kl.setStyleSheet(f"color: {s.muted}; font-size: 12px;")
             vl = QLabel(v)
-            vl.setStyleSheet("color: #fde68a; font-size: 13px; font-weight: 800;")
+            vl.setStyleSheet(f"color: {s.accent_2}; font-size: 13px; font-weight: 800;")
             hl.addWidget(kl)
             hl.addStretch(1)
             hl.addWidget(vl)
@@ -451,7 +479,8 @@ class AnnualSummaryDialog(QDialog):
         self._slide_index = max(0, min(6, idx))
         self._auto_ticks = 0
         self.stack.setCurrentIndex(self._slide_index)
-        self.story.set_gradient(_SLIDE_GRADIENTS[self._slide_index % len(_SLIDE_GRADIENTS)])
+        grads = _theme_gradients()
+        self.story.set_gradient(grads[self._slide_index % len(grads)])
         self.hdr_idx.setText(f"{self._slide_index + 1} / 7")
         for i, bar in enumerate(self._bars):
             bar.setValue(100 if i < self._slide_index else 0)
