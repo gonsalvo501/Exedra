@@ -383,24 +383,27 @@ class CoverArt(QWidget):
             rect = self.rect().adjusted(1, 1, -1, -1)
             profile = case_profile(self.game)
             accent = QColor(style.accent)
-            # Match the exact front case rendering used in the Library shelf
-            case_aspect = max(0.45, float(profile.w_scale) / max(0.45, float(profile.h_scale)))
-            base_aspect = 0.72
-            target_aspect = base_aspect * case_aspect
-            avail_w = float(rect.width())
-            avail_h = float(rect.height())
-            if avail_w / max(1.0, avail_h) > target_aspect:
-                case_h = avail_h
-                case_w = case_h * target_aspect
+            if self._plain_cover:
+                case_frame = QRectF(rect)
             else:
-                case_w = avail_w
-                case_h = case_w / target_aspect
-            case_frame = QRectF(
-                rect.center().x() - case_w / 2.0,
-                rect.center().y() - case_h / 2.0,
-                case_w,
-                case_h,
-            )
+                # Match the exact front case rendering used in the Library shelf
+                case_aspect = max(0.45, float(profile.w_scale) / max(0.45, float(profile.h_scale)))
+                base_aspect = 0.72
+                target_aspect = base_aspect * case_aspect
+                avail_w = float(rect.width())
+                avail_h = float(rect.height())
+                if avail_w / max(1.0, avail_h) > target_aspect:
+                    case_h = avail_h
+                    case_w = case_h * target_aspect
+                else:
+                    case_w = avail_w
+                    case_h = case_w / target_aspect
+                case_frame = QRectF(
+                    rect.center().x() - case_w / 2.0,
+                    rect.center().y() - case_h / 2.0,
+                    case_w,
+                    case_h,
+                )
             radius = self._custom_radius if self._custom_radius is not None else profile.radius
             path = QPainterPath()
             path.addRoundedRect(case_frame, radius, radius)
@@ -439,7 +442,7 @@ class CoverArt(QWidget):
             return
         ratio = pixmap.width() / max(1, pixmap.height())
         target_ratio = rect.width() / max(1, rect.height())
-        if ratio > target_ratio * 1.25:
+        if ratio > target_ratio * 1.25 and not self._plain_cover:
             dpr = min(2.0, max(1.0, float(self.devicePixelRatioF())))
             hi_sz = QSize(
                 max(1, int(round(rect.width() * dpr))),

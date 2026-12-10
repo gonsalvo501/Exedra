@@ -399,7 +399,7 @@ def test_styles_catalog_and_appearance_tab_switch(monkeypatch, tmp_path: Path) -
     from umbral.ui.widgets import StylePreview
 
     app = _app()
-    assert [s.key for s in STYLES] == ["umbral", "obsidian", "neon", "forest", "crimson", "amethyst"]
+    assert [s.key for s in STYLES] == ["umbral", "obsidian", "neon", "forest", "crimson", "amethyst", "museum", "swiss", "leather"]
     assert style_for("neon").key == "neon"
     assert style_for("crimson").heading_font == "Georgia"
     assert style_for("amethyst").heading_font == "Trebuchet MS"
@@ -410,7 +410,7 @@ def test_styles_catalog_and_appearance_tab_switch(monkeypatch, tmp_path: Path) -
     page.refresh()
     page.set_section("appearance")
     cards = page.findChildren(StylePreview)
-    assert len(cards) == 6
+    assert len(cards) == 9
     picked: list[str] = []
     page.style_changed.connect(picked.append)
     cards[1].clicked.emit("obsidian")
@@ -638,7 +638,7 @@ def test_styles_catalog_and_appearance_tab_switch(monkeypatch, tmp_path: Path) -
     from umbral.ui.widgets import StylePreview
 
     app = _app()
-    assert [s.key for s in STYLES] == ["umbral", "obsidian", "neon", "forest", "crimson", "amethyst"]
+    assert [s.key for s in STYLES] == ["umbral", "obsidian", "neon", "forest", "crimson", "amethyst", "museum", "swiss", "leather"]
     assert style_for("neon").key == "neon"
     assert style_for("crimson").heading_font == "Georgia"
     assert style_for("amethyst").heading_font == "Trebuchet MS"
@@ -649,7 +649,7 @@ def test_styles_catalog_and_appearance_tab_switch(monkeypatch, tmp_path: Path) -
     page.refresh()
     page.set_section("appearance")
     cards = page.findChildren(StylePreview)
-    assert len(cards) == 6
+    assert len(cards) == 9
     picked: list[str] = []
     page.style_changed.connect(picked.append)
     cards[1].clicked.emit("obsidian")

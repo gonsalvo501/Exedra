@@ -1443,32 +1443,70 @@ class LibraryPage(QWidget):
 
 
 class HeatmapWidget(QWidget):
-    """GitHub-style 52-week activity heatmap for StatsPage."""
+    """GitHub-style 52-week activity heatmap for StatsPage with month/day labels & tooltips."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._day_counts: dict[str, int] = {}
-        self.setMinimumHeight(106)
+        self.setFixedHeight(148)
+        self.setMouseTracking(True)
 
     def set_data(self, day_counts: dict[str, int]) -> None:
         self._day_counts = dict(day_counts or {})
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def _grid_metrics(self):
         from datetime import date, timedelta
-        from PySide6.QtGui import QColor, QPainter
+        today = date.today()
+        # Monday = 0 .. Sunday = 6; align first column to Monday 52 weeks ago
+        start = today - timedelta(days=today.weekday() + 51 * 7)
+        cols = 52
+        rows = 7
+        left_pad = 22
+        top_pad = 20
+        pad = 3
+        cell = max(8, min(14, (max(300, self.width()) - left_pad - pad * (cols - 1)) // cols))
+        return today, start, cols, rows, left_pad, top_pad, pad, cell
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        from datetime import timedelta
+        today, start, cols, rows, left_pad, top_pad, pad, cell = self._grid_metrics()
+        step = cell + pad
+        c = int((event.pos().x() - left_pad) // step)
+        r = int((event.pos().y() - top_pad) // step)
+        if 0 <= c < cols and 0 <= r < rows:
+            d = start + timedelta(days=c * 7 + r)
+            if d <= today:
+                sec = self._day_counts.get(d.isoformat(), 0)
+                mins = sec // 60
+                self.setToolTip(f"{d.strftime('%d/%m/%Y')}: {mins} min" if sec > 0 else f"{d.strftime('%d/%m/%Y')}: Sin sesiones")
+                return
+        self.setToolTip("")
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        from datetime import timedelta
+        from PySide6.QtGui import QColor, QFont, QPainter
 
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        today = date.today()
-        # Align start to Sunday 51 weeks ago
-        start = today - timedelta(days=today.weekday() + 1 + 51 * 7)
-        cols = 52
-        rows = 7
-        pad = 3
-        cell = max(6, min(14, (self.width() - pad * (cols - 1)) // cols))
+        style = active_style()
+        today, start, cols, rows, left_pad, top_pad, pad, cell = self._grid_metrics()
+        step = cell + pad
         peak = max(1, max(self._day_counts.values())) if self._day_counts else 1
+        month_abbr = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+
+        p.setFont(QFont("Segoe UI", 8))
+        p.setPen(QColor(style.muted))
+        for r, lbl in ((0, "L"), (2, "X"), (4, "V")):
+            p.drawText(0, top_pad + r * step, left_pad - 4, cell, Qt.AlignRight | Qt.AlignVCenter, lbl)
+
+        last_month = -1
         for c in range(cols):
+            col_date = start + timedelta(days=c * 7)
+            if col_date.month != last_month and col_date <= today:
+                last_month = col_date.month
+                p.setPen(QColor(style.muted))
+                p.drawText(left_pad + c * step, 0, 34, top_pad - 2, Qt.AlignLeft | Qt.AlignVCenter, month_abbr[col_date.month - 1])
             for r in range(rows):
                 d = start + timedelta(days=c * 7 + r)
                 if d > today:
@@ -1478,16 +1516,11 @@ class HeatmapWidget(QWidget):
                     col = QColor(255, 255, 255, 22)
                 else:
                     ratio = sec / peak
-                    if ratio < 0.25:
-                        col = QColor(120, 53, 15, 190)
-                    elif ratio < 0.55:
-                        col = QColor(217, 119, 6, 210)
-                    elif ratio < 0.85:
-                        col = QColor(245, 158, 11, 230)
-                    else:
-                        col = QColor(253, 230, 138, 255)
-                x = c * (cell + pad)
-                y = r * (cell + pad)
+                    base = QColor(style.accent)
+                    alpha = 95 if ratio < 0.25 else (150 if ratio < 0.55 else (205 if ratio < 0.85 else 255))
+                    col = QColor(base.red(), base.green(), base.blue(), alpha)
+                x = left_pad + c * step
+                y = top_pad + r * step
                 p.setPen(Qt.NoPen)
                 p.setBrush(col)
                 p.drawRoundedRect(x, y, cell, cell, 3, 3)
@@ -1575,10 +1608,6 @@ class StatsPage(QWidget):
         self.body.addWidget(SectionHeader("Calendario de actividad (último año)"))
         self.heatmap = HeatmapWidget()
         self.body.addWidget(self.heatmap)
-
-        self.body.addWidget(SectionHeader("Comparativa mes a mes y horario favorito"))
-        self.monthly_bars = _MonthlyBarsWidget([0] * 12, [])
-        self.body.addWidget(self.monthly_bars)
         self.habit_label = QLabel("")
         self.habit_label.setObjectName("muted")
         self.body.addWidget(self.habit_label)
@@ -1648,12 +1677,15 @@ class StatsPage(QWidget):
 
         ys = self.store.year_stats(year=None)
         self.heatmap.set_data(ys.get("day_counts") or {})
-        self.monthly_bars.set_data(ys.get("months") or [0] * 12, ys.get("month_names") or [])
         tod = ys.get("time_of_day") or {}
         tod_parts = [f"{k}: {v // 60} min" for k, v in tod.items() if v > 0]
         fav = ys.get("favorite_slot", "Tarde")
+        archived_n = int(stats.get("archived_count", 0) or 0)
+        archived_txt = f"   ·   Incluye {archived_n} juego(s) desinstalado(s) con historial" if archived_n > 0 else ""
         self.habit_label.setText(
-            f"Horario favorito: {fav}" + (f"   ·   {' · '.join(tod_parts)}" if tod_parts else "")
+            f"Horario favorito: {fav}"
+            + (f"   ·   {' · '.join(tod_parts)}" if tod_parts else "")
+            + archived_txt
         )
 
     def _export_wrapped_png(self) -> None:

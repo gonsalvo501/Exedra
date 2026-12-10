@@ -318,6 +318,10 @@ class Store:
             if cp.is_file():
                 game.cover = str(cp)
                 changed = True
+        hist = entry.get("session_history")
+        if isinstance(hist, list) and len(hist) > len(game.session_history):
+            game.session_history = list(hist[-100:])
+            changed = True
         return changed
 
     def save_library(self) -> None:
@@ -330,14 +334,22 @@ class Store:
         for game in self.games:
             if game.playtime_seconds > 0 or game.sessions > 0 or game.backdrop or game.cover:
                 prev = snapshot.get(game.id, {})
+                prev_hist = prev.get("session_history") if isinstance(prev.get("session_history"), list) else []
+                hist = game.session_history if len(game.session_history) >= len(prev_hist) else prev_hist
                 record = {
                     "title": game.title,
+                    "system": game.system,
                     "system_key": game.system_key,
+                    "genre": game.genre,
                     "playtime_seconds": max(game.playtime_seconds, int(prev.get("playtime_seconds") or 0)),
                     "sessions": max(game.sessions, int(prev.get("sessions") or 0)),
                     "last_played": max(game.last_played or "", str(prev.get("last_played") or "")),
                     "backdrop": game.backdrop or str(prev.get("backdrop") or ""),
                     "cover": game.cover or str(prev.get("cover") or ""),
+                    "progress": game.progress or str(prev.get("progress") or ""),
+                    "achievements_unlocked": max(int(getattr(game, "achievements_unlocked", 0) or 0), int(prev.get("achievements_unlocked") or 0)),
+                    "achievements_total": max(int(getattr(game, "achievements_total", 0) or 0), int(prev.get("achievements_total") or 0)),
+                    "session_history": list(hist[-100:]),
                 }
                 snapshot[game.id] = record
                 tkey = self._title_backup_key(game)
@@ -764,18 +776,61 @@ class Store:
                     genres.add(clean)
         return sorted(genres, key=str.lower)
 
+    def _archived_games(self) -> list[Game]:
+        """Return uninstalled games preserved in playtime_backup.json so stats & history are never lost."""
+        raw, _ = _read_json(playtime_file(), {})
+        if not isinstance(raw, dict):
+            return []
+        active_ids = {g.id for g in self.games}
+        active_title_keys = {self._title_backup_key(g) for g in self.games}
+        archived: list[Game] = []
+        seen_tkeys: set[str] = set()
+        for gid, entry in raw.items():
+            if not isinstance(entry, dict) or str(gid).startswith("by_title::") or gid in active_ids:
+                continue
+            pt = int(entry.get("playtime_seconds") or 0)
+            sess = int(entry.get("sessions") or 0)
+            if pt <= 0 and sess <= 0:
+                continue
+            title = str(entry.get("title") or gid)
+            sys_key = str(entry.get("system_key") or "pc")
+            g = Game(
+                id=str(gid),
+                title=title,
+                system=str(entry.get("system") or sys_key.upper()),
+                system_key=sys_key,
+                genre=str(entry.get("genre") or ""),
+                playtime_seconds=pt,
+                sessions=sess,
+                last_played=str(entry.get("last_played") or ""),
+                cover=str(entry.get("cover") or ""),
+                progress=str(entry.get("progress") or ""),
+                achievements_unlocked=int(entry.get("achievements_unlocked") or 0),
+                achievements_total=int(entry.get("achievements_total") or 0),
+                session_history=list(entry.get("session_history") or []),
+            )
+            tk = self._title_backup_key(g)
+            if tk in active_title_keys or (tk and tk in seen_tkeys):
+                continue
+            if tk:
+                seen_tkeys.add(tk)
+            archived.append(g)
+        return archived
+
     def stats(self) -> dict[str, Any]:
-        total_seconds = sum(game.playtime_seconds for game in self.games)
-        sessions = sum(game.sessions for game in self.games)
+        all_games = [*self.games, *self._archived_games()]
+        total_seconds = sum(game.playtime_seconds for game in all_games)
+        sessions = sum(game.sessions for game in all_games)
         systems: dict[str, int] = {}
-        for game in self.games:
+        for game in all_games:
             systems[game.system] = systems.get(game.system, 0) + game.playtime_seconds
-        most_played = max(self.games, key=lambda game: game.playtime_seconds, default=None)
-        last_played = max((game.last_played for game in self.games if game.last_played), default="")
+        most_played = max(all_games, key=lambda game: game.playtime_seconds, default=None)
+        last_played = max((game.last_played for game in all_games if game.last_played), default="")
         return {
             "total_seconds": total_seconds,
             "sessions": sessions,
             "games": len(self.games),
+            "archived_count": len(all_games) - len(self.games),
             "systems": systems,
             "most_played": most_played if most_played and most_played.playtime_seconds > 0 else None,
             "last_played": last_played,
@@ -784,6 +839,7 @@ class Store:
     def year_stats(self, year: int | None = None) -> dict[str, Any]:
         """Compute exact playtime & habit analytics for a given year (or full history if year is None)."""
         from datetime import datetime
+        all_games = [*self.games, *self._archived_games()]
         per_game_sec: dict[str, int] = {}
         day_counts: dict[str, int] = {}
         months = [0] * 12
@@ -793,7 +849,7 @@ class Store:
         sessions_count = 0
         used_fallback = False
 
-        for game in self.games:
+        for game in all_games:
             history = list(getattr(game, "session_history", []) or [])
             matched_sec = 0
             matched_sess = 0
@@ -859,7 +915,7 @@ class Store:
             fb["using_library_fallback"] = True
             return fb
 
-        game_by_id = {g.id: g for g in self.games}
+        game_by_id = {g.id: g for g in all_games}
         ranked = sorted(
             ((game_by_id[gid], sec) for gid, sec in per_game_sec.items() if gid in game_by_id and sec > 0),
             key=lambda item: item[1],
@@ -899,9 +955,9 @@ class Store:
         best_month = month_names[best_month_idx] if best_month_idx >= 0 else "—"
         fav_slot = max(time_of_day.items(), key=lambda kv: kv[1])[0] if any(time_of_day.values()) else "Tarde"
 
-        finished_count = sum(1 for g in self.games if g.state == "finished")
-        ach_unlocked = sum(int(getattr(g, "achievements_unlocked", 0) or 0) for g in self.games)
-        ach_total = sum(int(getattr(g, "achievements_total", 0) or 0) for g in self.games)
+        finished_count = sum(1 for g in all_games if g.state == "finished")
+        ach_unlocked = sum(int(getattr(g, "achievements_unlocked", 0) or 0) for g in all_games)
+        ach_total = sum(int(getattr(g, "achievements_total", 0) or 0) for g in all_games)
 
         if finished_count >= 5 or (ach_total > 0 and ach_unlocked / max(1, ach_total) > 0.5):
             archetype = "Completista Incansable"
@@ -912,7 +968,7 @@ class Store:
         else:
             archetype = "Explorador del Umbral"
 
-        short_games = [g for g in self.games if float(getattr(g, "hltb_main_hours", 0.0) or 0.0) > 0]
+        short_games = [g for g in all_games if float(getattr(g, "hltb_main_hours", 0.0) or 0.0) > 0]
         if short_games and total_seconds > 0:
             ref = min(short_games, key=lambda g: float(g.hltb_main_hours))
             times = max(1.0, (total_seconds / 3600.0) / float(ref.hltb_main_hours))

@@ -91,3 +91,29 @@ def test_new_sober_themes_registered_without_duplicates():
     for key in ("museum", "swiss", "leather"):
         assert key in STYLE_BY_KEY
     assert len({s.bg for s in STYLES}) == len(STYLES)
+
+
+def test_uninstalled_game_preserved_in_stats(tmp_path, monkeypatch):
+    monkeypatch.setenv("UMBRAL_DATA_DIR", str(tmp_path))
+    store = Store()
+    g = Game(
+        id="uninstalled-100h",
+        title="The Witcher 3",
+        system="Steam",
+        system_key="steam",
+        playtime_seconds=100 * 3600,
+        sessions=25,
+        last_played="2026-04-12T20:00:00",
+    )
+    store.games = [g]
+    store.save_library()
+    # Now uninstall / remove from active library
+    store.games = []
+    store.save_library()
+
+    st = store.stats()
+    assert st["total_seconds"] == 100 * 3600
+    assert st["archived_count"] == 1
+    ys = store.year_stats(year=None)
+    assert ys["total_minutes"] == 100 * 60
+    assert ys["top_games"][0][0].title == "The Witcher 3"
