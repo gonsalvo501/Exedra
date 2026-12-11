@@ -475,8 +475,6 @@ class LibraryPage(QWidget):
         for dm_key, dm_label in (
             ("carousel", "Carrusel"),
             ("shelf", "Estantería"),
-            ("showcase", "Vitrina"),
-            ("wall", "Muro 3D"),
         ):
             self.display_mode_combo.addItem(dm_label, dm_key)
         saved_dm = str(store.settings.get("display_mode", "carousel"))
