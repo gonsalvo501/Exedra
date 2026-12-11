@@ -457,7 +457,7 @@ def _stamp_spine_title(spine_img: QImage, title: str) -> QImage:
     band_h = int(h * 0.63)
     p.fillRect(int(w * 0.10), band_top, max(8, int(w * 0.80)), band_h, strip_bg)
 
-    font = QFont("Segoe UI", max(9, int(round(w * 0.34))), QFont.Bold)
+    font = QFont("Segoe UI", max(10, int(round(w * 0.38))), QFont.Bold)
     p.setFont(font)
     fm = p.fontMetrics()
     elided = fm.elidedText(clean, Qt.ElideRight, max(24, band_h - 16))

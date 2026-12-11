@@ -2537,16 +2537,32 @@ class MainWindow(QMainWindow):
             return
         connected = hasattr(self, "gamepad") and self.gamepad.is_connected()
         family = self.gamepad.device_family() if hasattr(self, "gamepad") else "xbox"
+        is_carousel = (
+            not hasattr(self, "library")
+            or self.library.canvas.display_mode() == "carousel"
+        )
         if family == "ps":
-            text = (
-                "✕ Jugar/Sacar   ·   ○ Atrás   ·   □ Abrir caja   ·   △ Girar 180°   ·   "
-                "L1/R1 ±5   ·   L2 Zoom   ·   R2 Detalles   ·   Share Sidebar   ·   Options Menú rápido"
-            )
+            if is_carousel:
+                text = (
+                    "✕ Jugar/Sacar   ·   ○ Atrás   ·   □ Abrir caja   ·   △ Girar 180°   ·   "
+                    "L1/R1 ±5   ·   L2 Zoom   ·   R2 Detalles   ·   Share Sidebar   ·   Options Menú rápido"
+                )
+            else:
+                text = (
+                    "✕ Jugar   ·   ○ Atrás   ·   L1/R1 ±5   ·   R2 Detalles   ·   "
+                    "Share Sidebar   ·   Options Menú rápido"
+                )
         else:
-            text = (
-                "A Jugar/Sacar   ·   B Atrás   ·   X Abrir caja   ·   Y Girar 180°   ·   "
-                "LB/RB ±5   ·   LT Zoom   ·   RT Detalles   ·   Back Sidebar   ·   Start Menú rápido"
-            )
+            if is_carousel:
+                text = (
+                    "A Jugar/Sacar   ·   B Atrás   ·   X Abrir caja   ·   Y Girar 180°   ·   "
+                    "LB/RB ±5   ·   LT Zoom   ·   RT Detalles   ·   Back Sidebar   ·   Start Menú rápido"
+                )
+            else:
+                text = (
+                    "A Jugar   ·   B Atrás   ·   LB/RB ±5   ·   RT Detalles   ·   "
+                    "Back Sidebar   ·   Start Menú rápido"
+                )
         self._gp_hint.setText(text)
         if hasattr(self, "_gp_exit_btn"):
             self._gp_exit_btn.setVisible(self._fullscreen_mode)

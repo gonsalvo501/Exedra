@@ -68,15 +68,26 @@ def test_shelf_display_modes():
         canvas.repaint()
 
     # Check safe bounds and hover selection in wall and shelf modes
-    selected_titles: list[str] = []
-    canvas.selection_changed.connect(lambda g: selected_titles.append(g.title))
+    selected_titles: list[str | None] = []
+    canvas.selection_changed.connect(lambda g: selected_titles.append(g.title if g is not None else None))
     for mode in ("wall", "shelf"):
         canvas.index = 0
         canvas.set_display_mode(mode)
         canvas.repaint()
-        for rect in canvas._mode_rects.values():
-            assert rect.top() >= 96.0 - 1.0
-            assert rect.bottom() <= 760.0 - 180.0 + 1.0
+        if mode == "wall":
+            for rect in canvas._mode_rects.values():
+                assert rect.top() >= 96.0 - 1.0
+                assert rect.bottom() <= 760.0 - 180.0 + 1.0
+        else:
+            # First shelf row sits strictly inside the bookcase interior
+            assert canvas._mode_rects[0].top() >= 96.0 - 1.0
+            assert canvas._mode_rects[0].bottom() <= 760.0 - 180.0 + 1.0
+        # Inspection/flip/zoom blocked outside carousel
+        canvas.toggle_flip()
+        assert not canvas.is_flipped()
+        canvas.set_back_zoom(True)
+        assert not canvas.is_back_zoomed()
+
         rect_g2 = canvas._mode_rects[1]
         base_w = rect_g2.width()
         mv = QMouseEvent(QEvent.MouseMove, rect_g2.center(), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
@@ -90,6 +101,12 @@ def test_shelf_display_modes():
         else:
             # In bookshelf mode, hovered case pulls forward & tilts without enlarging
             assert abs(canvas._mode_rects[1].width() - base_w) < 0.5
+            # Moving cursor off any case in shelf mode deselects
+            from PySide6.QtCore import QPointF
+            mv_empty = QMouseEvent(QEvent.MouseMove, QPointF(1050.0, 300.0), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+            canvas.mouseMoveEvent(mv_empty)
+            assert canvas.index == -1
+            assert selected_titles[-1] is None
     canvas.close()
 
 

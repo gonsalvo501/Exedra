@@ -675,16 +675,33 @@ class LibraryPage(QWidget):
     def _bottom_height(self, width: int) -> int:
         layout = self.bottom.layout()
         if layout is None:
-            return self.bottom.sizeHint().height()
-        if layout.hasHeightForWidth():
-            return layout.totalHeightForWidth(width)
-        return layout.sizeHint().height()
+            h = self.bottom.sizeHint().height()
+        elif layout.hasHeightForWidth():
+            h = layout.totalHeightForWidth(width)
+        else:
+            h = layout.sizeHint().height()
+        if getattr(self, "_view_mode", "shelf") == "shelf":
+            return max(132, h)
+        return h
 
     def _on_display_mode_changed(self) -> None:
-        mode = str(self.display_mode_combo.currentData() or "shelf")
+        mode = str(self.display_mode_combo.currentData() or "carousel")
         self.store.settings["display_mode"] = mode
         self.store.save_settings()
         self.canvas.set_display_mode(mode)
+        is_carousel = mode == "carousel"
+        is_shelf_view = self._view_mode == "shelf"
+        has_game = self.canvas.current_game() is not None
+        if hasattr(self, "flip_button"):
+            self.flip_button.setVisible(is_shelf_view and is_carousel and has_game)
+        if hasattr(self, "open_case_button"):
+            self.open_case_button.setVisible(is_shelf_view and is_carousel and self.canvas.is_back_zoomed() and has_game)
+        if hasattr(self, "eject_media_button"):
+            self.eject_media_button.setVisible(is_shelf_view and is_carousel and self.canvas.is_case_open() and has_game)
+        self._layout_overlays()
+        win = self.window()
+        if win is not None and hasattr(win, "_refresh_gamepad_bar"):
+            win._refresh_gamepad_bar()
 
     def cycle_display_mode(self) -> str:
         idx = (self.display_mode_combo.currentIndex() + 1) % self.display_mode_combo.count()
@@ -755,7 +772,11 @@ class LibraryPage(QWidget):
         self.header.raise_()
         self.bottom.raise_()
         if hasattr(self, "backdrop_button"):
-            show_bg_btn = self._view_mode == "shelf" and bool(self.canvas.items)
+            show_bg_btn = (
+                self._view_mode == "shelf"
+                and bool(self.canvas.items)
+                and self.canvas.display_mode() != "shelf"
+            )
             self.backdrop_button.setVisible(show_bg_btn)
             if show_bg_btn:
                 btn_sz = self.backdrop_button.sizeHint()
@@ -1173,7 +1194,19 @@ class LibraryPage(QWidget):
             games.sort(key=lambda game: game.title.lower(), reverse=reverse)
         return games
 
-    def _on_selection(self, game: Game) -> None:
+    def _on_selection(self, game: Optional[Game]) -> None:
+        if game is None:
+            self.info_emu_icon.clear()
+            self.info_emu_icon.setToolTip("")
+            self.info_emu_icon.hide()
+            self.info_title.setText("")
+            self.info_meta.setText("")
+            for btn_name in ("play_button", "flip_button", "open_case_button", "eject_media_button", "fav_button", "state_button", "manual_button"):
+                btn = getattr(self, btn_name, None)
+                if btn is not None:
+                    btn.hide()
+            self._layout_overlays()
+            return
         badge = emulator_badge_pixmap(game, 26)
         if badge is not None and not badge.isNull():
             scaled = badge.scaled(24, 24, Qt.KeepAspectRatio, Qt.SmoothTransformation)
@@ -1193,11 +1226,15 @@ class LibraryPage(QWidget):
         if game.playtime_seconds:
             bits.append(game.playtime_text)
         self.info_meta.setText("     ·     ".join(bits))
+        is_shelf_view = self._view_mode == "shelf"
+        is_carousel = self.canvas.display_mode() == "carousel"
+        if hasattr(self, "play_button"):
+            self.play_button.setVisible(is_shelf_view)
         has_manual = bool(game.manual_path and Path(game.manual_path).is_file())
         if hasattr(self, "manual_button"):
-            self.manual_button.setVisible(has_manual and self._view_mode == "shelf")
+            self.manual_button.setVisible(has_manual and is_shelf_view)
         if hasattr(self, "flip_button"):
-            self.flip_button.setVisible(self._view_mode == "shelf")
+            self.flip_button.setVisible(is_shelf_view and is_carousel)
         self._on_flipped_changed(self.canvas.is_flipped())
         self._update_quick_action_buttons(game)
         self._update_quick_jump_state(game)
@@ -1246,8 +1283,9 @@ class LibraryPage(QWidget):
             self.flip_button.setText("Ver frontal" if flipped else "Girar caja")
 
     def _on_back_zoom_changed(self, zoomed: bool) -> None:
+        is_carousel = self.canvas.display_mode() == "carousel"
         if hasattr(self, "open_case_button"):
-            self.open_case_button.setVisible(bool(zoomed) and self._view_mode == "shelf" and bool(self.canvas.items))
+            self.open_case_button.setVisible(bool(zoomed) and is_carousel and self._view_mode == "shelf" and bool(self.canvas.items))
         if hasattr(self, "quick_jump_bar"):
             items = self.canvas.items
             self.quick_jump_bar.setVisible(
@@ -1255,10 +1293,11 @@ class LibraryPage(QWidget):
             )
 
     def _on_case_open_changed(self, opened: bool) -> None:
+        is_carousel = self.canvas.display_mode() == "carousel"
         if hasattr(self, "open_case_button"):
             self.open_case_button.setText("Cerrar caja" if opened else "Abrir caja")
         if hasattr(self, "eject_media_button"):
-            self.eject_media_button.setVisible(bool(opened) and self._view_mode == "shelf" and bool(self.canvas.items))
+            self.eject_media_button.setVisible(bool(opened) and is_carousel and self._view_mode == "shelf" and bool(self.canvas.items))
 
     def _on_media_pulled_changed(self, pulled: bool) -> None:
         if hasattr(self, "eject_media_button"):
