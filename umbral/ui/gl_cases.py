@@ -432,6 +432,46 @@ def _procedural_spine_image(profile: CaseProfile) -> QImage:
     return img.convertToFormat(QImage.Format_RGBA8888)
 
 
+def _stamp_spine_title(spine_img: QImage, title: str) -> QImage:
+    clean = (title or "").strip()
+    if not clean or spine_img.isNull():
+        return spine_img
+    out = spine_img.copy()
+    w, h = out.width(), out.height()
+    if w < 12 or h < 80:
+        return out
+    arr = np.frombuffer(out.bits(), dtype=np.uint8).reshape((h, w, 4))
+    y0, y1 = int(h * 0.24), int(h * 0.82)
+    x0, x1 = max(0, int(w * 0.22)), min(w, int(w * 0.78))
+    patch = arr[y0:y1, x0:x1, :3]
+    luma = float(patch.mean()) if patch.size else 60.0
+    is_light = luma > 148.0
+    fg = QColor("#111827") if is_light else QColor("#f8fafc")
+    shadow = QColor(255, 255, 255, 130) if is_light else QColor(0, 0, 0, 215)
+    strip_bg = QColor(255, 255, 255, 110) if is_light else QColor(8, 10, 16, 115)
+
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.TextAntialiasing)
+    band_top = int(h * 0.21)
+    band_h = int(h * 0.63)
+    p.fillRect(int(w * 0.10), band_top, max(8, int(w * 0.80)), band_h, strip_bg)
+
+    font = QFont("Segoe UI", max(9, int(round(w * 0.34))), QFont.Bold)
+    p.setFont(font)
+    fm = p.fontMetrics()
+    elided = fm.elidedText(clean, Qt.ElideRight, max(24, band_h - 16))
+    p.translate(w * 0.5, band_top + band_h * 0.5)
+    p.rotate(90.0)
+    text_rect = QRectF(-band_h * 0.5 + 8.0, -w * 0.42, band_h - 16.0, w * 0.84)
+    p.setPen(shadow)
+    p.drawText(text_rect.translated(1.0, 1.0), Qt.AlignCenter, elided)
+    p.setPen(fg)
+    p.drawText(text_rect, Qt.AlignCenter, elided)
+    p.end()
+    return out.convertToFormat(QImage.Format_RGBA8888)
+
+
 def _procedural_right_image(cap_img: QImage) -> QImage:
     c = cap_img.pixelColor(8, 8)
     img = QImage(32, 256, QImage.Format_RGBA8888)
@@ -832,6 +872,8 @@ class Case3DRenderer:
             )
             if spine_img is None:
                 spine_img = _procedural_spine_image(profile)
+            if game_title:
+                spine_img = _stamp_spine_title(spine_img, game_title)
             if right_img is None:
                 right_img = _procedural_right_image(top_cap)
 

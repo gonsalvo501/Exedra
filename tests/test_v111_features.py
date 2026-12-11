@@ -67,7 +67,7 @@ def test_shelf_display_modes():
         assert canvas.display_mode() == mode
         canvas.repaint()
 
-    # Check safe bounds and hover selection + growth in wall and shelf modes
+    # Check safe bounds and hover selection in wall and shelf modes
     selected_titles: list[str] = []
     canvas.selection_changed.connect(lambda g: selected_titles.append(g.title))
     for mode in ("wall", "shelf"):
@@ -85,7 +85,11 @@ def test_shelf_display_modes():
         canvas.repaint()
         assert canvas.index == 1
         assert selected_titles[-1] == "Hades"
-        assert canvas._mode_rects[1].width() > base_w
+        if mode == "wall":
+            assert canvas._mode_rects[1].width() > base_w
+        else:
+            # In bookshelf mode, hovered case pulls forward & tilts without enlarging
+            assert abs(canvas._mode_rects[1].width() - base_w) < 0.5
     canvas.close()
 
 

@@ -32,6 +32,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QPolygonF,
     QRadialGradient,
     QTransform,
 )
@@ -1723,6 +1724,31 @@ class ShelfCanvas(QWidget):
 
         painter.end()
 
+    def _wood_grain_pixmap(self) -> QPixmap:
+        cached = getattr(self, "_wood_tex_cache", None)
+        if cached is not None and not cached.isNull():
+            return cached
+        import random as _rnd
+        w, h = 256, 64
+        pix = QPixmap(w, h)
+        pix.fill(QColor("#3d2719"))
+        p = QPainter(pix)
+        rng = _rnd.Random(7731)
+        grad = QLinearGradient(0, 0, w, h)
+        grad.setColorAt(0.0, QColor("#462d1d"))
+        grad.setColorAt(0.5, QColor("#382316"))
+        grad.setColorAt(1.0, QColor("#432a1b"))
+        p.fillRect(0, 0, w, h, grad)
+        for _ in range(44):
+            y = rng.uniform(0.0, float(h))
+            tone = QColor("#25150c" if rng.random() < 0.55 else "#5b3b26")
+            tone.setAlpha(rng.randint(24, 64))
+            p.setPen(QPen(tone, rng.uniform(0.7, 2.2)))
+            p.drawLine(0, int(y), w, int(y + rng.uniform(-3.0, 3.0)))
+        p.end()
+        self._wood_tex_cache = pix
+        return pix
+
     def _paint_bookshelf_mode(
         self,
         painter: QPainter,
@@ -1732,113 +1758,205 @@ class ShelfCanvas(QWidget):
         cover_w: float,
         cover_h: float,
     ) -> None:
-        """Real bookshelf with horizontal shelves; cases stand spine-out like books, selected pops & turns to face you."""
+        """Realistic 3D wooden bookcase: one shelf per system, real case proportions, spine-out; hover pulls forward & tilts slightly."""
         self._mode_rects.clear()
         if not self.items:
             return
-        style = active_style()
         top_offset = max(92.0, float(self._inset_top + self._inset_header) + 18.0)
         bottom_pad = (float(self._inset_bottom) + 14.0) if self._inset_bottom > 0 else 150.0
         left_pad = max(36.0, float(self._inset_left) + 36.0)
-        avail_w = max(240.0, float(self.width()) - left_pad - 36.0)
-        book_h = max(118.0, min(168.0, cover_h * 0.56))
-        book_w = book_h * 0.72
-        spine_slot = 34.0
-        cols = max(4, int((avail_w - 140.0) // spine_slot))
-        row_h = book_h + 44.0
-        rows = (len(self.items) + cols - 1) // cols
-        view_h = max(140.0, float(self.height()) - top_offset - bottom_pad)
-        total_h = rows * row_h + 30.0
+        avail_w = max(280.0, float(self.width()) - left_pad - 36.0)
+        view_h = max(160.0, float(self.height()) - top_offset - bottom_pad)
+
+        frame_w = 16.0
+        inner_left = left_pad + frame_w + 10.0
+        inner_w = max(220.0, avail_w - (frame_w + 10.0) * 2.0)
+
+        base_book_h = max(124.0, min(172.0, cover_h * 0.58))
+        base_book_w = base_book_h * 0.72
+        row_h = base_book_h + 52.0
+
+        # Group items by system preserving order
+        system_groups: list[tuple[str, list[int]]] = []
+        sys_map: dict[str, int] = {}
+        for pos, item in enumerate(self.items):
+            sys_label = (item.game.system or item.game.system_key or "PC").strip()
+            key = sys_label.lower()
+            if key not in sys_map:
+                sys_map[key] = len(system_groups)
+                system_groups.append((sys_label, []))
+            system_groups[sys_map[key]][1].append(pos)
+
+        # Build shelf rows (one or more shelves per system, never mixing systems)
+        shelf_rows: list[tuple[str, list[tuple[int, float, float, float]]]] = []
+        for sys_label, indices in system_groups:
+            cur_row: list[tuple[int, float, float, float]] = []
+            cur_w = 0.0
+            part = 0
+            for pos in indices:
+                prof = self.items[pos].profile
+                slot_w = max(22.0, min(42.0, 32.0 * prof.depth_scale))
+                item_w = base_book_w * prof.w_scale
+                item_h = base_book_h * prof.h_scale
+                if cur_row and cur_w + slot_w > inner_w:
+                    lbl = sys_label if part == 0 else f"{sys_label} ({part + 1})"
+                    shelf_rows.append((lbl, cur_row))
+                    cur_row = [(pos, slot_w, item_w, item_h)]
+                    cur_w = slot_w
+                    part += 1
+                else:
+                    cur_row.append((pos, slot_w, item_w, item_h))
+                    cur_w += slot_w
+            if cur_row:
+                lbl = sys_label if part == 0 else f"{sys_label} ({part + 1})"
+                shelf_rows.append((lbl, cur_row))
+
+        total_h = len(shelf_rows) * row_h + 28.0
         self._mode_max_scroll_y = max(0.0, total_h - view_h)
-        # Keep selected shelf visible when stepping via keyboard/gamepad
         if self._mode_ensure_visible:
             self._mode_ensure_visible = False
-            sel_row = self.index // cols
-            sel_y = sel_row * row_h
-            if sel_y < self._mode_scroll_y:
-                self._mode_scroll_y = float(sel_y)
-            elif sel_y + row_h > self._mode_scroll_y + view_h:
-                self._mode_scroll_y = min(self._mode_max_scroll_y, float(sel_y + row_h - view_h))
+            for r_idx, (_lbl, row_items) in enumerate(shelf_rows):
+                if any(p == self.index for p, _, _, _ in row_items):
+                    sel_y = r_idx * row_h
+                    if sel_y < self._mode_scroll_y:
+                        self._mode_scroll_y = float(sel_y)
+                    elif sel_y + row_h > self._mode_scroll_y + view_h:
+                        self._mode_scroll_y = min(self._mode_max_scroll_y, float(sel_y + row_h - view_h))
+                    break
         self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
 
+        wood_tex = self._wood_grain_pixmap()
         painter.save()
-        painter.setClipRect(QRectF(left_pad - 16.0, top_offset - 8.0, avail_w + 32.0, view_h + 16.0))
+        painter.setClipRect(QRectF(left_pad - 6.0, top_offset - 8.0, avail_w + 12.0, view_h + 16.0))
+
+        # Bookcase recessed interior & wooden side uprights
+        cabinet_rect = QRectF(left_pad, top_offset, avail_w, view_h)
+        back_grad = QLinearGradient(cabinet_rect.left(), 0, cabinet_rect.right(), 0)
+        back_grad.setColorAt(0.0, QColor(14, 10, 8, 225))
+        back_grad.setColorAt(0.08, QColor(24, 18, 14, 215))
+        back_grad.setColorAt(0.92, QColor(24, 18, 14, 215))
+        back_grad.setColorAt(1.0, QColor(14, 10, 8, 225))
+        painter.fillRect(cabinet_rect, back_grad)
+
+        for side_rect in (
+            QRectF(left_pad, top_offset, frame_w, view_h),
+            QRectF(left_pad + avail_w - frame_w, top_offset, frame_w, view_h),
+        ):
+            painter.drawTiledPixmap(side_rect, wood_tex)
+            painter.fillRect(side_rect, QColor(0, 0, 0, 35))
+            painter.setPen(QPen(QColor(255, 228, 190, 45), 1.0))
+            painter.drawLine(int(side_rect.left()), int(side_rect.top()), int(side_rect.left()), int(side_rect.bottom()))
+
         sel_draw_info = None
-        for r in range(rows):
-            shelf_bottom = top_offset + (r + 1) * row_h - 14.0 - self._mode_scroll_y
+        for r_idx, (sys_label, row_items) in enumerate(shelf_rows):
+            shelf_bottom = top_offset + (r_idx + 1) * row_h - 24.0 - self._mode_scroll_y
             if shelf_bottom < top_offset - 40.0 or shelf_bottom - row_h > top_offset + view_h + 40.0:
                 continue
-            # Draw wooden/glass shelf plank
-            plank_rect = QRectF(left_pad - 10.0, shelf_bottom - 2.0, avail_w + 20.0, 12.0)
-            plank_grad = QLinearGradient(0, plank_rect.top(), 0, plank_rect.bottom())
-            plank_grad.setColorAt(0.0, QColor(style.surface_3))
-            plank_grad.setColorAt(1.0, QColor(style.bg))
-            painter.setPen(QPen(QColor(style.border), 1.0))
-            painter.setBrush(plank_grad)
-            painter.drawRoundedRect(plank_rect, 3.0, 3.0)
 
-            start_i = r * cols
-            end_i = min(len(self.items), start_i + cols)
-            row_start_x = left_pad + 18.0
-            row_has_sel = start_i <= self.index < end_i
-            sel_c = (self.index - start_i) if row_has_sel else -1
-            for c_idx, pos in enumerate(range(start_i, end_i)):
+            # Top ambient occlusion under the shelf above
+            comp_top = shelf_bottom - base_book_h - 16.0
+            ao_rect = QRectF(left_pad + frame_w, comp_top, avail_w - frame_w * 2.0, 22.0)
+            ao_grad = QLinearGradient(0, ao_rect.top(), 0, ao_rect.bottom())
+            ao_grad.setColorAt(0.0, QColor(0, 0, 0, 155))
+            ao_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.fillRect(ao_rect, ao_grad)
+
+            # 3D perspective shelf top surface
+            top_surf = QPolygonF([
+                QPointF(left_pad + frame_w + 8.0, shelf_bottom - 14.0),
+                QPointF(left_pad + avail_w - frame_w - 8.0, shelf_bottom - 14.0),
+                QPointF(left_pad + avail_w - frame_w, shelf_bottom),
+                QPointF(left_pad + frame_w, shelf_bottom),
+            ])
+            top_grad = QLinearGradient(0, shelf_bottom - 14.0, 0, shelf_bottom)
+            top_grad.setColorAt(0.0, QColor("#24170f"))
+            top_grad.setColorAt(1.0, QColor("#4e3322"))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(top_grad)
+            painter.drawPolygon(top_surf)
+
+            # Front wooden shelf lip + cast shadow below
+            lip_rect = QRectF(left_pad + frame_w - 2.0, shelf_bottom, avail_w - frame_w * 2.0 + 4.0, 18.0)
+            painter.drawTiledPixmap(lip_rect, wood_tex)
+            painter.setPen(QPen(QColor(255, 228, 190, 75), 1.0))
+            painter.drawLine(int(lip_rect.left()), int(lip_rect.top()), int(lip_rect.right()), int(lip_rect.top()))
+            painter.setPen(QPen(QColor(12, 8, 5, 200), 1.5))
+            painter.drawLine(int(lip_rect.left()), int(lip_rect.bottom()), int(lip_rect.right()), int(lip_rect.bottom()))
+
+            under_shadow = QRectF(lip_rect.left(), lip_rect.bottom(), lip_rect.width(), 12.0)
+            us_grad = QLinearGradient(0, under_shadow.top(), 0, under_shadow.bottom())
+            us_grad.setColorAt(0.0, QColor(0, 0, 0, 145))
+            us_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.fillRect(under_shadow, us_grad)
+
+            # System label plaque on the shelf lip
+            plaque_w = min(190.0, max(76.0, float(len(sys_label)) * 8.5 + 24.0))
+            plaque_rect = QRectF(lip_rect.left() + 12.0, lip_rect.top() + 2.0, plaque_w, 14.0)
+            painter.setPen(QPen(QColor("#8c6b3f"), 0.8))
+            painter.setBrush(QColor(22, 16, 12, 225))
+            painter.drawRoundedRect(plaque_rect, 3.0, 3.0)
+            painter.setPen(QColor("#e6cb95"))
+            painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+            painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
+
+            # Draw cases spine-out sitting flush on shelf_bottom
+            x_cursor = inner_left
+            for pos, slot_w, item_w, item_h in row_items:
                 item = self.items[pos]
-                shift_x = 0.0
-                if row_has_sel:
-                    if c_idx == sel_c:
-                        shift_x = book_w * 0.45
-                    elif c_idx > sel_c:
-                        shift_x = book_w * 0.90
-                bx = row_start_x + c_idx * spine_slot + shift_x
-                by = shelf_bottom - book_h
-                target = QRectF(bx, by, book_w, book_h)
-                hit_rect = QRectF(bx + book_w * 0.34, by, spine_slot, book_h)
+                cx = x_cursor + slot_w * 0.5
+                by = shelf_bottom - item_h - 4.0
+                target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
+                hit_rect = QRectF(x_cursor, by, slot_w, item_h + 12.0)
+
+                # Contact shadow on shelf surface
+                c_shadow = QRectF(cx - slot_w * 0.45, shelf_bottom - 6.0, slot_w * 0.90, 7.0)
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(0, 0, 0, 115))
+                painter.drawEllipse(c_shadow)
+
                 if pos == self.index:
-                    hover_boost = 0.08 * self._hover_lift if self._hover_index == pos else 0.0
-                    pop_scale = 1.28 + hover_boost
-                    pop_w = book_w * pop_scale
-                    pop_h = book_h * pop_scale
-                    pop_rect = QRectF(
-                        hit_rect.center().x() - pop_w / 2.0,
-                        max(top_offset, shelf_bottom - pop_h + 12.0),
-                        pop_w,
-                        pop_h,
-                    )
-                    self._mode_rects[pos] = pop_rect
-                    sel_draw_info = (item, pop_rect)
+                    pull_t = self._hover_lift if self._hover_index == pos else 0.75
+                    pulled_target = target.translated(3.0 * pull_t, 11.0 * pull_t)
+                    self._mode_rects[pos] = hit_rect
+                    sel_draw_info = (item, pulled_target, pull_t)
+                    x_cursor += slot_w
                     continue
+
                 self._mode_rects[pos] = hit_rect
                 gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
                     item,
-                    {"focus": 0.25, "distance": 1.0, "dim": 0.1, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                    {"focus": 0.35, "distance": 0.8, "dim": 0.05, "turn": 0.0, "lift": 0.0, "scale": 1.0},
                     center_x,
                     center_y,
-                    book_w,
-                    book_h,
+                    base_book_w,
+                    base_book_h,
                     selected=False,
                     override_target=target,
-                    override_ry=84.0,
+                    override_ry=80.0,
+                    override_rx=0.0,
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
                     painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                x_cursor += slot_w
 
         if sel_draw_info is not None:
-            s_item, pop_rect = sel_draw_info
+            s_item, pulled_target, pull_t = sel_draw_info
+            # Pulled-out book: same real size, stays spine-out, just slides forward and tilts slightly toward viewer
             gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
                 s_item,
                 {"focus": 1.0, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
                 center_x,
                 center_y,
-                pop_rect.width(),
-                pop_rect.height(),
+                base_book_w,
+                base_book_h,
                 selected=True,
-                override_target=pop_rect,
-                override_ry=0.0,
+                override_target=pulled_target,
+                override_ry=80.0 - 4.0 * pull_t,
+                override_rx=9.0 * pull_t,
             )
             if gl_pix is not None and not gl_pix.isNull():
-                dr = QRectF(pop_rect.center().x() - out_w / 2.0, pop_rect.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                dr = QRectF(pulled_target.center().x() - out_w / 2.0, pulled_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
                 painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
         painter.restore()
 
@@ -3112,6 +3230,7 @@ class ShelfCanvas(QWidget):
         selected: bool,
         override_target: Optional[QRectF] = None,
         override_ry: Optional[float] = None,
+        override_rx: Optional[float] = None,
     ) -> tuple[Optional[QPixmap], QRectF, int, int, float, float, float, float, float]:
         target = override_target if override_target is not None else self._case_rect(item, geometry, center_x, center_y, cover_w, cover_h)
         flip = self._flip_angle if selected else 0.0
@@ -3167,7 +3286,7 @@ class ShelfCanvas(QWidget):
             render_th = float(base_h)
             ry_step = 2.5
         ry = float(override_ry) if override_ry is not None else (-(turn * 34.0) + (flip * 180.0) + hover_x * 18.0 + inspect_yaw)
-        rx = -hover_y * 14.0 + inspect_pitch
+        rx = float(override_rx) if override_rx is not None else (-hover_y * 14.0 + inspect_pitch)
         light_dir = (
             round(0.45 + hover_x * 0.55, 1),
             round(0.72 - hover_y * 0.40, 1),
