@@ -432,42 +432,72 @@ def _procedural_spine_image(profile: CaseProfile) -> QImage:
     return img.convertToFormat(QImage.Format_RGBA8888)
 
 
-def _stamp_spine_title(spine_img: QImage, title: str) -> QImage:
+def _stamp_spine_title(
+    spine_img: QImage,
+    title: str,
+    spine_color: str = "",
+    favorite: bool = False,
+) -> QImage:
     clean = (title or "").strip()
-    if not clean or spine_img.isNull():
+    if (not clean and not favorite) or spine_img.isNull():
         return spine_img
     out = spine_img.copy()
     w, h = out.width(), out.height()
     if w < 12 or h < 80:
         return out
     arr = np.frombuffer(out.bits(), dtype=np.uint8).reshape((h, w, 4))
-    y0, y1 = int(h * 0.24), int(h * 0.82)
+    y0, y1 = int(h * 0.24), int(h * 0.80)
     x0, x1 = max(0, int(w * 0.22)), min(w, int(w * 0.78))
     patch = arr[y0:y1, x0:x1, :3]
-    luma = float(patch.mean()) if patch.size else 60.0
+    if patch.size:
+        med = np.median(patch.reshape(-1, 3), axis=0)
+        base_col = QColor(int(med[0]), int(med[1]), int(med[2]))
+    else:
+        base_col = QColor(spine_color or "#1a1f2c")
+    luma = 0.299 * base_col.red() + 0.587 * base_col.green() + 0.114 * base_col.blue()
     is_light = luma > 148.0
     fg = QColor("#111827") if is_light else QColor("#f8fafc")
     shadow = QColor(255, 255, 255, 130) if is_light else QColor(0, 0, 0, 215)
-    strip_bg = QColor(255, 255, 255, 110) if is_light else QColor(8, 10, 16, 115)
 
     p = QPainter(out)
     p.setRenderHint(QPainter.Antialiasing)
     p.setRenderHint(QPainter.TextAntialiasing)
     band_top = int(h * 0.21)
-    band_h = int(h * 0.63)
-    p.fillRect(int(w * 0.10), band_top, max(8, int(w * 0.80)), band_h, strip_bg)
+    band_h = int(h * 0.62)
+    band_x = int(w * 0.08)
+    band_w = max(8, int(w * 0.84))
+    # Opaque clean band matching the spine's color with subtle cylindrical bevel shading
+    band_grad = QLinearGradient(band_x, 0, band_x + band_w, 0)
+    band_grad.setColorAt(0.0, base_col.darker(118))
+    band_grad.setColorAt(0.5, base_col)
+    band_grad.setColorAt(1.0, base_col.darker(118))
+    p.fillRect(band_x, band_top, band_w, band_h, band_grad)
 
-    font = QFont("Segoe UI", max(10, int(round(w * 0.38))), QFont.Bold)
-    p.setFont(font)
-    fm = p.fontMetrics()
-    elided = fm.elidedText(clean, Qt.ElideRight, max(24, band_h - 16))
-    p.translate(w * 0.5, band_top + band_h * 0.5)
-    p.rotate(90.0)
-    text_rect = QRectF(-band_h * 0.5 + 8.0, -w * 0.42, band_h - 16.0, w * 0.84)
-    p.setPen(shadow)
-    p.drawText(text_rect.translated(1.0, 1.0), Qt.AlignCenter, elided)
-    p.setPen(fg)
-    p.drawText(text_rect, Qt.AlignCenter, elided)
+    title_reserve_bottom = 26 if favorite else 8
+    if clean:
+        font = QFont("Segoe UI", max(10, int(round(w * 0.38))), QFont.Bold)
+        p.setFont(font)
+        fm = p.fontMetrics()
+        usable_len = max(24, band_h - 14 - title_reserve_bottom)
+        elided = fm.elidedText(clean, Qt.ElideRight, usable_len)
+        p.save()
+        p.translate(w * 0.5, band_top + (band_h - title_reserve_bottom) * 0.5 + 4.0)
+        p.rotate(90.0)
+        text_rect = QRectF(-usable_len * 0.5, -w * 0.42, usable_len, w * 0.84)
+        p.setPen(shadow)
+        p.drawText(text_rect.translated(1.0, 1.0), Qt.AlignCenter, elided)
+        p.setPen(fg)
+        p.drawText(text_rect, Qt.AlignCenter, elided)
+        p.restore()
+
+    if favorite:
+        star_font = QFont("Segoe UI Symbol", max(10, int(round(w * 0.34))), QFont.Bold)
+        p.setFont(star_font)
+        star_rect = QRectF(0.0, float(band_top + band_h - 24), float(w), 22.0)
+        p.setPen(QColor(0, 0, 0, 180))
+        p.drawText(star_rect.translated(0.8, 0.8), Qt.AlignCenter, "★")
+        p.setPen(QColor("#f5c451"))
+        p.drawText(star_rect, Qt.AlignCenter, "★")
     p.end()
     return out.convertToFormat(QImage.Format_RGBA8888)
 
@@ -826,6 +856,7 @@ class Case3DRenderer:
         media_ry: float = 0.0,
         media_spin: float = 0.0,
         open_max_deg: float = 174.0,
+        spine_favorite: bool = False,
     ) -> Optional[QPixmap]:
         if not self._ensure_gl() or self._ctx is None or self._surf is None or self._prog is None:
             return None
@@ -872,8 +903,13 @@ class Case3DRenderer:
             )
             if spine_img is None:
                 spine_img = _procedural_spine_image(profile)
-            if game_title:
-                spine_img = _stamp_spine_title(spine_img, game_title)
+            if game_title or spine_favorite:
+                spine_img = _stamp_spine_title(
+                    spine_img,
+                    game_title,
+                    profile.spine_color,
+                    favorite=spine_favorite,
+                )
             if right_img is None:
                 right_img = _procedural_right_image(top_cap)
 
