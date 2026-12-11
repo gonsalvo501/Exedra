@@ -676,6 +676,12 @@ class ShelfCanvas(QWidget):
         self._mode_rects: dict[int, QRectF] = {}
         self._showcase_prev_rect = QRectF()
         self._showcase_next_rect = QRectF()
+        self._showcase_ring_t = 1.0
+        self._showcase_ring_dir = 1
+        self._showcase_prev_item: Optional[ShelfItem] = None
+        self._showcase_ring_anim = QPropertyAnimation(self, b"showcase_ring_t", self)
+        self._showcase_ring_anim.setDuration(320)
+        self._showcase_ring_anim.setEasingCurve(QEasingCurve.OutCubic)
         self._mode_scroll_timer = QTimer(self)
         self._mode_scroll_timer.setInterval(16)
         self._mode_scroll_timer.timeout.connect(self._step_mode_scroll)
@@ -1154,6 +1160,14 @@ class ShelfCanvas(QWidget):
             self._mode_ensure_visible = True
             self._trim_item_caches()
             self._start_backdrop_transition(previous_item, current_item)
+            if getattr(self, "_display_mode", "carousel") == "showcase" and not is_reduced_motion():
+                self._showcase_prev_item = previous_item
+                self._showcase_ring_dir = 1 if delta > 0 else -1
+                self._showcase_ring_anim.stop()
+                self._showcase_ring_t = 0.0
+                self._showcase_ring_anim.setStartValue(0.0)
+                self._showcase_ring_anim.setEndValue(1.0)
+                self._showcase_ring_anim.start()
             play_ui_sound("step")
         self._sync()
         self._emit_selection()
@@ -1645,6 +1659,8 @@ class ShelfCanvas(QWidget):
         bg_dim = float(getattr(item.game, "backdrop_dim", 0.0) or 0.0) if item is not None else 0.0
         bg_blur = int(getattr(item.game, "backdrop_blur", 0) or 0) if item is not None else 0
         bg_align = str(getattr(item.game, "backdrop_align", "center") or "center") if item is not None else "center"
+        mode = getattr(self, "_display_mode", "carousel")
+        use_floor = mode == "carousel"
         cache_key = (
             key_id,
             cov_key,
@@ -1658,13 +1674,14 @@ class ShelfCanvas(QWidget):
             int(center_x),
             int(center_y),
             self._halo_enabled,
+            use_floor,
         )
         cached = self._backdrop_cache.get(cache_key)
         if cached is not None:
             self._backdrop_cache.move_to_end(cache_key)
             self._last_backdrop_by_id[key_id] = cached
             return cached
-        horizon_y = _shelf_horizon_y(center_y, cover_h)
+        horizon_y = _shelf_horizon_y(center_y, cover_h) if use_floor else None
         rendered = (
             render_custom_backdrop(
                 self.width(),
@@ -2111,6 +2128,15 @@ class ShelfCanvas(QWidget):
         if self._launching_anim and current_item is not None:
             self._paint_launching_overlay(painter, current_item, launch_start_rect, 80.0, center_x, center_y, cover_w, cover_h)
 
+    def _get_showcase_ring_t(self) -> float:
+        return self._showcase_ring_t
+
+    def _set_showcase_ring_t(self, value: float) -> None:
+        self._showcase_ring_t = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    showcase_ring_t = Property(float, _get_showcase_ring_t, _set_showcase_ring_t)
+
     def _marble_pedestal_pixmap(self) -> Optional[QPixmap]:
         cached = getattr(self, "_marble_pedestal_cache", None)
         if cached is not None and not cached.isNull():
@@ -2132,7 +2158,7 @@ class ShelfCanvas(QWidget):
         cover_w: float,
         cover_h: float,
     ) -> None:
-        """Museum pedestal mode: floating real-size hero case above a fixed-size 3D marble pedestal reaching the floor."""
+        """Museum pedestal mode: centered floating case over a wide, low 3D diagonal marble pedestal + rotating rosco."""
         self._mode_rects.clear()
         self._showcase_prev_rect = QRectF()
         self._showcase_next_rect = QRectF()
@@ -2146,77 +2172,104 @@ class ShelfCanvas(QWidget):
         avail_h = max(180.0, float(self.height()) - top_offset - bottom_pad)
 
         # Real physical case size for the selected game
-        base_case_h = min(avail_h * 0.56, cover_h * 0.96)
+        base_case_h = min(avail_h * 0.50, cover_h * 0.88)
         base_case_w = base_case_h * 0.72
         case_h = base_case_h * current_item.profile.h_scale
         case_w = base_case_w * current_item.profile.w_scale
 
-        # Same pedestal size for ALL games: smallest pedestal that comfortably covers the widest case
+        # Same pedestal size for ALL games: wider than the widest case in the library
         max_w_scale = max((it.profile.w_scale for it in self.items), default=1.0)
         max_case_w = base_case_w * max_w_scale
-        ped_w = max(max_case_w * 1.34, 220.0)
+        ped_w = max(max_case_w * 1.85, 315.0)
         pedestal_cx = left_pad + avail_w * 0.27
 
         ped_pix = self._marble_pedestal_pixmap()
         if ped_pix is not None and ped_pix.width() > 0:
-            ped_h = ped_w * (float(ped_pix.height()) / float(ped_pix.width()))
+            ped_full_h = ped_w * (float(ped_pix.height()) / float(ped_pix.width()))
         else:
-            ped_h = ped_w * 1.65
-        # Pedestal reaches all the way down to the floor (bottom of widget)
-        max_ped_h = max(200.0, float(self.height()) - (top_offset + base_case_h * 0.72))
-        if ped_h > max_ped_h:
-            ped_h = max_ped_h
-            ped_w = ped_h * (float(ped_pix.width()) / float(ped_pix.height())) if (ped_pix is not None and ped_pix.height() > 0) else ped_h / 1.65
-        ped_top = float(self.height()) - ped_h + 12.0
-        cap_surface_y = ped_top + ped_h * 0.145
+            ped_full_h = ped_w * 1.45
+        # Lower pedestal reaching all the way to the bottom of the screen
+        ped_top = max(top_offset + base_case_h + 24.0, float(self.height()) - ped_full_h * 0.76)
+        cap_center_y = ped_top + ped_full_h * 0.068
 
         # Dramatic overhead museum spotlight
-        spot = QRadialGradient(pedestal_cx, cap_surface_y - case_h * 0.48, max(case_h, ped_w) * 1.25)
+        spot = QRadialGradient(pedestal_cx, cap_center_y - case_h * 0.48, max(case_h, ped_w) * 1.2)
         accent_c = QColor(style.accent)
         spot.setColorAt(0.0, QColor(accent_c.red(), accent_c.green(), accent_c.blue(), 68))
         spot.setColorAt(0.55, QColor(255, 255, 255, 18))
         spot.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.fillRect(self.rect(), spot)
 
-        # Draw 3D marble pedestal reaching the floor
+        # Draw 100%-opaque diagonal 3D marble pedestal reaching the floor
         if ped_pix is not None and not ped_pix.isNull():
-            ped_rect = QRectF(pedestal_cx - ped_w * 0.5, ped_top, ped_w, ped_h)
+            ped_rect = QRectF(pedestal_cx - ped_w * 0.5, ped_top, ped_w, ped_full_h)
             painter.drawPixmap(ped_rect, ped_pix, QRectF(ped_pix.rect()))
         else:
-            col_rect = QRectF(pedestal_cx - ped_w * 0.36, cap_surface_y, ped_w * 0.72, float(self.height()) - cap_surface_y)
+            col_rect = QRectF(pedestal_cx - ped_w * 0.36, cap_center_y, ped_w * 0.72, float(self.height()) - cap_center_y)
             painter.fillRect(col_rect, QColor("#1b1f28"))
 
-        # Levitation glow + soft shadow cast onto the center of the marble top surface
-        glow_r = QRadialGradient(pedestal_cx, cap_surface_y, case_w * 0.65)
+        # Levitation glow + soft shadow centered on the horizontal marble diamond
+        glow_r = QRadialGradient(pedestal_cx, cap_center_y, case_w * 0.62)
         glow_r.setColorAt(0.0, QColor(225, 185, 115, 95))
-        glow_r.setColorAt(0.55, QColor(0, 0, 0, 130))
+        glow_r.setColorAt(0.55, QColor(0, 0, 0, 140))
         glow_r.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.setPen(Qt.NoPen)
         painter.setBrush(glow_r)
-        painter.drawEllipse(QRectF(pedestal_cx - case_w * 0.58, cap_surface_y - 14.0, case_w * 1.16, 28.0))
+        painter.drawEllipse(QRectF(pedestal_cx - case_w * 0.58, cap_center_y - 12.0, case_w * 1.16, 24.0))
 
-        # Game case floating cleanly above the marble pedestal (matching reference book pose)
-        hover_gap = 20.0
-        target = QRectF(pedestal_cx - case_w * 0.5, cap_surface_y - hover_gap - case_h, case_w, case_h)
+        # Centered floating case (no Y rotation, slight backward lean) + horizontal rosco transition
+        hover_gap = 18.0
+        target = QRectF(pedestal_cx - case_w * 0.5, cap_center_y - hover_gap - case_h, case_w, case_h)
         self._mode_rects[self.index] = target
         if not self._launching_anim:
-            ry = -16.0 + self._tilt_x * 20.0
-            rx = 5.0 - self._tilt_y * 10.0
-            gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
-                current_item,
-                {"focus": 1.0, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
-                center_x,
-                center_y,
-                base_case_w,
-                base_case_h,
-                selected=True,
-                override_target=target,
-                override_ry=ry,
-                override_rx=rx,
-            )
-            if gl_pix is not None and not gl_pix.isNull():
-                dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
-                painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+            rt = max(0.0, min(1.0, float(self._showcase_ring_t)))
+            ring_items: list[tuple[ShelfItem, float, bool]] = []
+            if rt < 0.995 and self._showcase_prev_item is not None and self._showcase_prev_item is not current_item:
+                prev_ang = -self._showcase_ring_dir * (rt * math.pi * 0.52)
+                cur_ang = self._showcase_ring_dir * ((1.0 - rt) * math.pi * 0.52)
+                ring_items.append((self._showcase_prev_item, prev_ang, False))
+                ring_items.append((current_item, cur_ang, True))
+                ring_items.sort(key=lambda entry: -abs(entry[1]))
+            else:
+                ring_items.append((current_item, 0.0, True))
+
+            arc_rx = ped_w * 0.78
+            arc_ry = 26.0
+            for r_item, ang, is_cur in ring_items:
+                ic_h = base_case_h * r_item.profile.h_scale
+                ic_w = base_case_w * r_item.profile.w_scale
+                scale_r = 0.62 + 0.38 * math.cos(ang)
+                dw = ic_w * scale_r
+                dh = ic_h * scale_r
+                x_off = arc_rx * math.sin(ang)
+                y_off = -arc_ry * (1.0 - math.cos(ang))
+                r_target = QRectF(
+                    pedestal_cx + x_off - dw * 0.5,
+                    cap_center_y - hover_gap + y_off - dh,
+                    dw,
+                    dh,
+                )
+                ry_r = math.sin(ang) * 28.0 if abs(ang) > 0.01 else 0.0
+                rx_r = -7.0
+                gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
+                    r_item,
+                    {"focus": 1.0 if is_cur else 0.7, "distance": 0.0, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
+                    center_x,
+                    center_y,
+                    base_case_w * scale_r,
+                    base_case_h * scale_r,
+                    selected=is_cur,
+                    override_target=r_target,
+                    override_ry=ry_r,
+                    override_rx=rx_r,
+                )
+                if gl_pix is not None and not gl_pix.isNull():
+                    alpha_r = max(0.0, min(1.0, math.cos(ang)))
+                    painter.save()
+                    painter.setOpacity(alpha_r)
+                    dr = QRectF(r_target.center().x() - out_w / 2.0, r_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
+                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                    painter.restore()
 
         # Floating museum exhibit plaque on the right
         plaque_x = left_pad + avail_w * 0.50
