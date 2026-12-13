@@ -790,8 +790,6 @@ class HeroBanner(QFrame):
             bits.append(game.system)
         if game.year:
             bits.append(str(game.year))
-        if game.genre:
-            bits.append(game.genre)
         bits.append(game.playtime_text)
         self.meta.setText("   ·   ".join(bits))
         self.description.setText(game.description or "")

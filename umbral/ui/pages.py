@@ -1219,8 +1219,6 @@ class LibraryPage(QWidget):
         bits = [game.system] if game.system else []
         if game.year:
             bits.append(str(game.year))
-        if game.genre:
-            bits.append(game.genre)
         if game.playtime_seconds:
             bits.append(game.playtime_text)
         self.info_meta.setText("     ·     ".join(bits))

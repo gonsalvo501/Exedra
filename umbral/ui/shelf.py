@@ -2056,22 +2056,13 @@ class ShelfCanvas(QWidget):
             if shelf_bottom < content_top - 40.0 or shelf_bottom - row_h > content_top + content_h + 40.0:
                 continue
 
-            # Top ambient occlusion + warm LED strip glow under the shelf above
+            # Top ambient occlusion under the shelf above (clean wood only, no LED strip)
             comp_top = shelf_bottom - base_book_h - 24.0
             ao_rect = QRectF(inner_wall_left, comp_top, inner_wall_w, 26.0)
             ao_grad = QLinearGradient(0, ao_rect.top(), 0, ao_rect.bottom())
             ao_grad.setColorAt(0.0, QColor(0, 0, 0, 170))
             ao_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
             painter.fillRect(ao_rect, ao_grad)
-
-            led_glow = QRectF(inner_wall_left, comp_top + 2.0, inner_wall_w, 68.0)
-            led_grad = QLinearGradient(0, led_glow.top(), 0, led_glow.bottom())
-            led_grad.setColorAt(0.0, QColor(255, 224, 160, 58))
-            led_grad.setColorAt(0.35, QColor(255, 210, 130, 22))
-            led_grad.setColorAt(1.0, QColor(255, 200, 115, 0))
-            painter.fillRect(led_glow, led_grad)
-            painter.setPen(QPen(QColor(255, 234, 185, 160), 1.4))
-            painter.drawLine(int(inner_wall_left + 8.0), int(comp_top + 2.0), int(inner_wall_right - 8.0), int(comp_top + 2.0))
 
             # 3D perspective shelf top surface (seamless edge-to-edge)
             top_surf = QPolygonF([
@@ -2119,21 +2110,15 @@ class ShelfCanvas(QWidget):
             painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
-            # Draw cases tucked inside the shelf (sitting deep on top_surf)
+            # Draw cases tucked flush on the shelf surface (strictly above front lip, no shadows)
             x_cursor = inner_wall_left + inner_pad_x
             for pos, slot_w, item_w, item_h in row_items:
                 item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
-                by = shelf_bottom - item_h - 10.0
+                by = shelf_bottom - item_h - 17.0
                 target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
-
-                # Contact shadow under case
-                c_shadow = QRectF(cx - slot_w * 0.46, shelf_bottom - 11.0, slot_w * 0.92, 8.0)
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(0, 0, 0, 125))
-                painter.drawEllipse(c_shadow)
 
                 if self._launching_anim and pos == self.index:
                     launch_start_rect = target
@@ -2181,20 +2166,8 @@ class ShelfCanvas(QWidget):
             if gl_pix is not None and not gl_pix.isNull():
                 dr = QRectF(h_target.center().x() - out_w / 2.0, h_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
                 painter.save()
-                # Subtle warm LED spotlight highlighting the hovered case
-                spot_r = QRadialGradient(h_target.center().x(), h_target.center().y(), max(h_target.width(), h_target.height()) * 0.72)
-                spot_r.setColorAt(0.0, QColor(255, 226, 165, int(62 * pull_t)))
-                spot_r.setColorAt(0.6, QColor(255, 210, 135, int(22 * pull_t)))
-                spot_r.setColorAt(1.0, QColor(0, 0, 0, 0))
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(spot_r)
-                painter.drawEllipse(h_target.adjusted(-26.0, -18.0, 26.0, 22.0))
-                # Soft pulled shadow
-                sh_rect = QRectF(h_target.center().x() - h_slot * 0.45 + 4.0 * pull_t, h_target.bottom() - 2.0 + 12.0 * pull_t, h_slot * 0.90, 9.0)
-                painter.setBrush(QColor(0, 0, 0, int(150 * pull_t)))
-                painter.drawEllipse(sh_rect)
                 pivot = QPointF(h_target.center().x(), h_target.bottom())
-                painter.translate(pivot.x() + 3.0 * pull_t, pivot.y() + 12.0 * pull_t)
+                painter.translate(pivot.x() + 2.0 * pull_t, pivot.y() + 2.0 * pull_t)
                 painter.rotate(-2.4 * pull_t)
                 painter.translate(-pivot.x(), -pivot.y())
                 painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
@@ -2980,7 +2953,7 @@ class ShelfCanvas(QWidget):
                 )
                 cur_y += title_h + 4.0
 
-                meta_bits = [part for part in (game.system, str(game.year) if game.year else "", game.genre) if part]
+                meta_bits = [part for part in (game.system, str(game.year) if game.year else "") if part]
                 if meta_bits:
                     meta_font = QFont(style.body_font or UI_FONT)
                     meta_font.setPixelSize(max(8, int(win_rect.height() * 0.055)))
@@ -3112,7 +3085,7 @@ class ShelfCanvas(QWidget):
                 buf.drawText(title_rect, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, game.title)
                 y += title_h_fb + 4.0
 
-                meta_bits = [part for part in (game.system, str(game.year) if game.year else "", game.genre) if part]
+                meta_bits = [part for part in (game.system, str(game.year) if game.year else "") if part]
                 if meta_bits:
                     meta_font = QFont(style.body_font or UI_FONT)
                     meta_font.setPixelSize(max(8, int(float(base_w) * 0.044)))

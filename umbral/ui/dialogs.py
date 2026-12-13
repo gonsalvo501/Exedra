@@ -104,8 +104,6 @@ class GameDetailDialog(QDialog):
         bits = []
         if game.year:
             bits.append(str(game.year))
-        if game.genre:
-            bits.append(game.genre)
         if game.emulator:
             bits.append(game.emulator)
         meta = QLabel("   ·   ".join(bits))
@@ -1903,7 +1901,6 @@ class ManualBookletDialog(QDialog):
         state_map = {"finished": "Completado", "playing": "Jugando", "unplayed": "Pendiente"}
         rows = [
             ("Plataforma", self.game.system or "PC"),
-            ("Género", self.game.genre or "Sin especificar"),
             ("Año", str(self.game.year) if self.game.year else "—"),
             ("Estado", state_map.get(self.game.state, "Pendiente")),
             ("Tiempo jugado", self.game.playtime_text),
