@@ -2193,33 +2193,19 @@ class ShelfCanvas(QWidget):
             painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
-            # Draw cases tucked flush on the shelf surface, ordered outside-in toward center so neighbors occlude naturally
+            # Draw cases left-to-right in strict depth order (including hovered case in place so it never clips in front of neighbors)
             x_cursor = inner_wall_left + inner_pad_x
-            shelf_cx = inner_wall_left + inner_wall_w * 0.5
-            half_span = max(1.0, inner_wall_w * 0.5)
-            row_slots: list[tuple[int, float, float, QRectF, float, float]] = []
             for pos, slot_w, item_w, item_h in row_items:
+                item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
                 by = shelf_bottom - item_h - 11.0
                 target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
-                norm_x = max(-1.0, min(1.0, (cx - shelf_cx) / half_span))
-                persp_ry = round((90.0 + norm_x * 9.0) / 3.0) * 3.0
-                persp_rx = -2.5
-                row_slots.append((pos, slot_w, cx, target, persp_ry, persp_rx))
-                x_cursor += slot_w
 
-            # Painter's algorithm: draw furthest from center first so inner cases properly occlude outer side faces
-            row_slots.sort(key=lambda s: -abs(s[2] - shelf_cx))
-            for pos, slot_w, cx, target, persp_ry, persp_rx in row_slots:
-                item = self.items[pos]
                 if self._launching_anim and pos == self.index:
                     launch_start_rect = target
-                    continue
-
-                if pos == self._hover_index:
-                    hover_draw_info = (item, target, slot_w, persp_ry, persp_rx)
+                    x_cursor += slot_w
                     continue
 
                 gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
@@ -2231,38 +2217,23 @@ class ShelfCanvas(QWidget):
                     base_book_h,
                     selected=False,
                     override_target=target,
-                    override_ry=persp_ry,
-                    override_rx=persp_rx,
+                    override_ry=80.0,
+                    override_rx=0.0,
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
-                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
-
-        # Draw hovered book on top at 60fps using cached texture (slides forward & tilts slightly, no scale up, no front rotation)
-        if hover_draw_info is not None:
-            h_item, h_target, h_slot, h_ry, h_rx = hover_draw_info
-            pull_t = max(0.0, min(1.0, float(self._hover_lift)))
-            gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
-                h_item,
-                {"focus": 0.45, "distance": 0.6, "dim": 0.0, "turn": 0.0, "lift": 0.0, "scale": 1.0},
-                center_x,
-                center_y,
-                base_book_w,
-                base_book_h,
-                selected=False,
-                override_target=h_target,
-                override_ry=h_ry,
-                override_rx=h_rx,
-            )
-            if gl_pix is not None and not gl_pix.isNull():
-                dr = QRectF(h_target.center().x() - out_w / 2.0, h_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
-                painter.save()
-                pivot = QPointF(h_target.center().x(), h_target.bottom())
-                painter.translate(pivot.x() + 1.5 * pull_t, pivot.y() + 1.0 * pull_t)
-                painter.rotate(-2.4 * pull_t)
-                painter.translate(-pivot.x(), -pivot.y())
-                painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
-                painter.restore()
+                    if pos == self._hover_index:
+                        pull_t = max(0.0, min(1.0, float(self._hover_lift)))
+                        painter.save()
+                        pivot = QPointF(target.center().x(), target.bottom())
+                        painter.translate(pivot.x() - 4.0 * pull_t, pivot.y() + 2.0 * pull_t)
+                        painter.rotate(-2.4 * pull_t)
+                        painter.translate(-pivot.x(), -pivot.y())
+                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                        painter.restore()
+                    else:
+                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                x_cursor += slot_w
 
         painter.restore()  # end interior clip
 
