@@ -17,6 +17,7 @@ XINPUT_DPAD_RIGHT = 0x0008
 XINPUT_START = 0x0010
 XINPUT_BACK = 0x0020
 XINPUT_LEFT_THUMB = 0x0040
+XINPUT_RIGHT_THUMB = 0x0080
 XINPUT_LEFT_SHOULDER = 0x0100
 XINPUT_RIGHT_SHOULDER = 0x0200
 XINPUT_A = 0x1000
@@ -270,6 +271,7 @@ class GamepadWatcher(QObject):
     next_system = Signal()
     fullscreen_requested = Signal()
     guide_menu_requested = Signal()
+    context_menu_requested = Signal()
     panic_requested = Signal()
     right_stick_moved = Signal(float, float)
     trigger_scroll = Signal(float)
@@ -372,6 +374,8 @@ class GamepadWatcher(QObject):
                 mapped |= XINPUT_START
             if raw_btn & (1 << 10):
                 mapped |= XINPUT_LEFT_THUMB
+            if raw_btn & (1 << 11):
+                mapped |= XINPUT_RIGHT_THUMB
 
             pov = int(info.dwPOV)
             if pov < 36000:
@@ -421,6 +425,7 @@ class GamepadWatcher(QObject):
             and hasattr(parent, "isActiveWindow")
             and not parent.isActiveWindow()
             and QApplication.activeModalWidget() is None
+            and QApplication.activePopupWidget() is None
         ):
             self._prev_buttons = 0
             self._repeat_dir = ""
@@ -458,6 +463,8 @@ class GamepadWatcher(QObject):
             return
         if pressed & XINPUT_START:
             self.guide_menu_requested.emit()
+        if pressed & XINPUT_RIGHT_THUMB:
+            self.context_menu_requested.emit()
         if rx != 0.0 or ry != 0.0:
             self.right_stick_moved.emit(rx, ry)
         if trig != 0.0:

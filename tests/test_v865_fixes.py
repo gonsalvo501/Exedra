@@ -500,6 +500,8 @@ def test_v878_ux_controls_plain_home_and_fullscreen_sidebar() -> None:
     canvas.deleteLater()
 
     win = MainWindow()
+    win.show()
+    app.processEvents()
     win.toggle_fullscreen_mode()
     assert win._fullscreen_mode is True
     assert win.sidebar.isVisibleTo(win) is True or win._sidebar_width > 0
@@ -706,6 +708,70 @@ def test_strict_routes_emulator_compatibility_and_standalone_exe(
     )
     monkeypatch.setattr(stores, "steam_roots", lambda: [steam_dir2])
     assert stores.steam_games() == []
+
+
+def test_gamepad_universal_back_and_full_control(monkeypatch, tmp_path: Path) -> None:
+    from PySide6.QtWidgets import QApplication
+    from umbral.ui.main_window import MainWindow
+    import umbral.detect as detect_mod
+
+    app = _app()
+    monkeypatch.setenv("UMBRAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(detect_mod, "detect", lambda *_a, **_kw: detect_mod.Detection())
+
+    win = MainWindow()
+    win.show()
+    app.processEvents()
+    g1 = Game(id="g1", title="Zelda", system="Wii", system_key="wii", executable="dol.exe", rom_path="zelda.iso")
+    win.store.upsert(g1)
+    win._refresh_all()
+
+    # 1. Universal back across pages: home -> settings -> stats -> back -> settings -> back -> home
+    win._navigate("home")
+    win._navigate("settings")
+    win._navigate("stats")
+    assert win._current_page_key == "stats"
+    win._gamepad_back()
+    assert win._current_page_key == "settings"
+    win._gamepad_back()
+    assert win._current_page_key == "home"
+
+    # 2. Shelf 3D: open case -> eject disc -> right stick inspect -> unwind with Circle
+    win._navigate("library")
+    assert win.library._view_mode == "shelf"
+    assert win._gamepad_focused_game() is g1
+    win._gamepad_open_case()
+    assert win.library.canvas.is_case_open() is True
+    win._gamepad_confirm()
+    assert win.library.canvas.is_media_pulled() is True
+    win._gamepad_right_stick(1.0, -0.5)
+    assert win.library.canvas._inspect_yaw != 0.0
+
+    # Circle unwinds: disc -> close case -> unzoom -> unflip
+    win._gamepad_back()
+    assert win.library.canvas.is_media_pulled() is False
+    assert win.library.canvas.is_case_open() is True
+    win._gamepad_back()
+    assert win.library.canvas.is_case_open() is False
+    win._gamepad_back()
+    assert win.library.canvas.is_back_zoomed() is False
+
+    # 3. Flip unwinds with Circle too
+    win._gamepad_flip()
+    assert win.library.canvas.is_flipped() is True
+    win._gamepad_back()
+    assert win.library.canvas.is_flipped() is False
+
+    # 4. Up from shelf reaches toolbar, Down returns to canvas
+    win.library.focus_canvas()
+    win._gamepad_up()
+    fw = QApplication.focusWidget()
+    assert fw is not None and fw is not win.library.canvas
+    win._gamepad_down()
+    assert QApplication.focusWidget() is win.library.canvas
+
+    win.close()
+    app.processEvents()
 
 
 

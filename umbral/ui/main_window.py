@@ -105,6 +105,7 @@ class MainWindow(QMainWindow):
         self._fullscreen_mode = False
         self._pre_fullscreen_collapsed = False
         self._pre_fullscreen_maximized = False
+        self._nav_history: list[tuple[str, str]] = []
         style_key = str(self.store.settings.get("style", "umbral"))
         set_active(style_key)
         set_reduced_motion(bool(self.store.settings.get("reduce_animations", False)))
@@ -485,6 +486,7 @@ class MainWindow(QMainWindow):
         self.gamepad.trigger_scroll.connect(self._gamepad_trigger_scroll)
         self.gamepad.fullscreen_requested.connect(self.toggle_fullscreen_mode)
         self.gamepad.guide_menu_requested.connect(self._open_gamepad_guide_menu)
+        self.gamepad.context_menu_requested.connect(self._gamepad_context_menu)
         self.gamepad.panic_requested.connect(self._panic_close)
         self.gamepad.device_changed.connect(self._on_gamepad_connected)
         self._refresh_gamepad_bar()
@@ -1165,8 +1167,26 @@ class MainWindow(QMainWindow):
             return
         super().keyPressEvent(event)
 
-    def _navigate(self, key: str, system_filter: Optional[str] = None) -> None:
-        self._current_page_key = "favorites" if key == "favorites" else key
+    def _navigate(
+        self,
+        key: str,
+        system_filter: Optional[str] = None,
+        record_history: bool = True,
+    ) -> None:
+        prev_key = getattr(self, "_current_page_key", "home")
+        prev_filter = (
+            self.library.current_filter()
+            if prev_key in ("library", "favorites") and hasattr(self, "library")
+            else ""
+        )
+        new_key = "favorites" if key == "favorites" else key
+        new_filter = system_filter or ""
+        if record_history and hasattr(self, "_nav_history") and (prev_key, prev_filter) != (new_key, new_filter):
+            if not self._nav_history or self._nav_history[-1] != (prev_key, prev_filter):
+                self._nav_history.append((prev_key, prev_filter))
+                if len(self._nav_history) > 30:
+                    del self._nav_history[0]
+        self._current_page_key = new_key
         if key == "favorites":
             self.library.set_mode(True)
             if system_filter:
@@ -2440,6 +2460,9 @@ class MainWindow(QMainWindow):
         if canvas.is_back_zoomed():
             canvas.set_back_zoom(False)
             return True
+        if canvas.is_flipped():
+            canvas.toggle_flip()
+            return True
         return False
 
     def _handle_escape(self) -> None:
@@ -2550,24 +2573,24 @@ class MainWindow(QMainWindow):
         if family == "ps":
             if is_carousel:
                 text = (
-                    "✕ Jugar/Sacar   ·   ○ Atrás   ·   □ Abrir caja   ·   △ Girar 180°   ·   "
-                    "L1/R1 ±5   ·   L2 Zoom   ·   R2 Detalles   ·   Share Sidebar   ·   Options Menú rápido"
+                    "✕ Jugar/Sacar disco   ·   ○ Atrás   ·   □ Abrir caja   ·   △ Girar   ·   "
+                    "L1/R1 ±5   ·   L2 Zoom   ·   R2 Detalles   ·   R3 Opciones   ·   Options Menú"
                 )
             else:
                 text = (
                     "✕ Jugar   ·   ○ Atrás   ·   L1/R1 ±5   ·   R2 Detalles   ·   "
-                    "Share Sidebar   ·   Options Menú rápido"
+                    "R3 Opciones   ·   Options Menú"
                 )
         else:
             if is_carousel:
                 text = (
-                    "A Jugar/Sacar   ·   B Atrás   ·   X Abrir caja   ·   Y Girar 180°   ·   "
-                    "LB/RB ±5   ·   LT Zoom   ·   RT Detalles   ·   Back Sidebar   ·   Start Menú rápido"
+                    "A Jugar/Sacar disco   ·   B Atrás   ·   X Abrir caja   ·   Y Girar   ·   "
+                    "LB/RB ±5   ·   LT Zoom   ·   RT Detalles   ·   R3 Opciones   ·   Start Menú"
                 )
             else:
                 text = (
                     "A Jugar   ·   B Atrás   ·   LB/RB ±5   ·   RT Detalles   ·   "
-                    "Back Sidebar   ·   Start Menú rápido"
+                    "R3 Opciones   ·   Start Menú"
                 )
         self._gp_hint.setText(text)
         if hasattr(self, "_gp_exit_btn"):
@@ -2632,14 +2655,34 @@ class MainWindow(QMainWindow):
             parent = parent.parentWidget()
 
     def _focusable_widgets(self, root: QWidget) -> list[QWidget]:
-        from PySide6.QtWidgets import QAbstractSlider, QCheckBox, QComboBox
+        from PySide6.QtWidgets import (
+            QAbstractButton,
+            QAbstractSlider,
+            QAbstractSpinBox,
+            QCheckBox,
+            QComboBox,
+            QLineEdit,
+            QListWidget,
+        )
         from .widgets import GameCard, StylePreview
 
         result: list[QWidget] = []
         for w in root.findChildren(QWidget):
             if not w.isVisible() or not w.isEnabled():
                 continue
-            if isinstance(w, (QPushButton, QCheckBox, QComboBox, QAbstractSlider, GameCard, StylePreview)):
+            if isinstance(
+                w,
+                (
+                    QAbstractButton,
+                    QComboBox,
+                    QAbstractSlider,
+                    QAbstractSpinBox,
+                    QLineEdit,
+                    QListWidget,
+                    GameCard,
+                    StylePreview,
+                ),
+            ):
                 if w.objectName() in ("play",) or (isinstance(w, QCheckBox) and isinstance(w.parentWidget(), QWidget) and w.parentWidget().objectName() == "cover"):
                     continue
                 result.append(w)
@@ -2689,7 +2732,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _activate_focused(self, root: QWidget) -> bool:
-        from PySide6.QtWidgets import QCheckBox, QComboBox
+        from PySide6.QtWidgets import QAbstractButton, QCheckBox, QComboBox, QLineEdit, QListWidget
         from .widgets import GameCard, StylePreview
 
         fw = QApplication.focusWidget()
@@ -2704,11 +2747,21 @@ class MainWindow(QMainWindow):
         if isinstance(fw, QCheckBox):
             fw.toggle()
             return True
-        if isinstance(fw, QPushButton):
+        if isinstance(fw, QAbstractButton):
             fw.click()
             return True
         if isinstance(fw, QComboBox):
             fw.showPopup()
+            return True
+        if isinstance(fw, QListWidget):
+            item = fw.currentItem()
+            if item is not None:
+                fw.itemActivated.emit(item)
+                fw.itemClicked.emit(item)
+            return True
+        if isinstance(fw, QLineEdit):
+            fw.setFocus(Qt.OtherFocusReason)
+            fw.selectAll()
             return True
         return False
 
@@ -2725,64 +2778,186 @@ class MainWindow(QMainWindow):
         nxt.setFocus(Qt.OtherFocusReason)
         self._ensure_widget_visible(nxt)
 
+    @staticmethod
+    def _send_key_to(target: QWidget, key: Qt.Key) -> None:
+        from PySide6.QtGui import QKeyEvent
+
+        QApplication.postEvent(target, QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier))
+        QApplication.postEvent(target, QKeyEvent(QEvent.KeyRelease, key, Qt.NoModifier))
+
+    def _go_back_page(self) -> bool:
+        if hasattr(self, "_nav_history") and self._nav_history:
+            prev_key, prev_filter = self._nav_history.pop()
+            self._navigate(prev_key, prev_filter or None, record_history=False)
+            return True
+        if getattr(self, "_current_page_key", "home") != "home":
+            self._navigate("home", record_history=False)
+            return True
+        return False
+
+    def _gamepad_focused_game(self) -> Optional[Game]:
+        from .widgets import GameCard
+
+        fw = QApplication.focusWidget()
+        if isinstance(fw, GameCard):
+            return fw.game
+        if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
+            return self.library.canvas.current_game()
+        return None
+
     def _gamepad_left(self) -> None:
+        from PySide6.QtWidgets import QAbstractSlider, QAbstractSpinBox
+
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            self._send_key_to(popup, Qt.Key_Left)
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
+            fw = QApplication.focusWidget()
+            if isinstance(fw, QAbstractSlider):
+                fw.triggerAction(QAbstractSlider.SliderSingleStepSub)
+                return
+            if isinstance(fw, QAbstractSpinBox):
+                fw.stepDown()
+                return
             self._move_focus_in(modal, -1, 0)
             return
         if self._sidebar_has_focus():
             return
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QAbstractSlider):
+            fw.triggerAction(QAbstractSlider.SliderSingleStepSub)
+            return
+        if isinstance(fw, QAbstractSpinBox):
+            fw.stepDown()
+            return
         if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
-            self.library.canvas.step(-1)
+            if fw is self.library.canvas or fw is None or not self.library.isAncestorOf(fw):
+                self.library.canvas.step(-1)
+                return
+        if hasattr(self, "topbar") and fw is not None and self.topbar.isAncestorOf(fw):
+            self._move_focus_in(self.topbar, -1, 0)
             return
         self._move_focus_in(self._active_page_widget(), -1, 0)
 
     def _gamepad_right(self) -> None:
+        from PySide6.QtWidgets import QAbstractSlider, QAbstractSpinBox
+
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            self._send_key_to(popup, Qt.Key_Right)
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
+            fw = QApplication.focusWidget()
+            if isinstance(fw, QAbstractSlider):
+                fw.triggerAction(QAbstractSlider.SliderSingleStepAdd)
+                return
+            if isinstance(fw, QAbstractSpinBox):
+                fw.stepUp()
+                return
             self._move_focus_in(modal, 1, 0)
             return
         if self._sidebar_has_focus():
             page = self._active_page_widget()
-            if page is self.library:
+            if page is self.library and self.library._view_mode == "shelf":
                 self.library.focus_canvas()
             else:
                 self._move_focus_in(page, 1, 0)
             return
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QAbstractSlider):
+            fw.triggerAction(QAbstractSlider.SliderSingleStepAdd)
+            return
+        if isinstance(fw, QAbstractSpinBox):
+            fw.stepUp()
+            return
         if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
-            self.library.canvas.step(1)
+            if fw is self.library.canvas or fw is None or not self.library.isAncestorOf(fw):
+                self.library.canvas.step(1)
+                return
+        if hasattr(self, "topbar") and fw is not None and self.topbar.isAncestorOf(fw):
+            self._move_focus_in(self.topbar, 1, 0)
             return
         self._move_focus_in(self._active_page_widget(), 1, 0)
 
     def _gamepad_up(self) -> None:
+        from PySide6.QtWidgets import QListWidget
+
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            self._send_key_to(popup, Qt.Key_Up)
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
+            fw = QApplication.focusWidget()
+            if isinstance(fw, QListWidget) and fw.currentRow() > 0:
+                fw.setCurrentRow(fw.currentRow() - 1)
+                return
             self._move_focus_in(modal, 0, -1)
             return
         if self._sidebar_has_focus():
             self._gamepad_step_sidebar(-1)
             return
-        if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
-            game = self.library.canvas.current_game()
-            if game is not None:
-                self._details(game)
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QListWidget) and fw.currentRow() > 0:
+            fw.setCurrentRow(fw.currentRow() - 1)
             return
-        self._move_focus_in(self._active_page_widget(), 0, -1)
+        if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
+            if fw is self.library.canvas:
+                self._move_focus_in(self.library, 0, -1)
+                return
+        if hasattr(self, "topbar") and fw is not None and self.topbar.isAncestorOf(fw):
+            return
+        page = self._active_page_widget()
+        before = QApplication.focusWidget()
+        self._move_focus_in(page, 0, -1)
+        if hasattr(self, "topbar") and self.topbar.isVisible() and QApplication.focusWidget() is before:
+            self._move_focus_in(self.topbar, 0, -1)
 
     def _gamepad_down(self) -> None:
+        from PySide6.QtWidgets import QListWidget
+
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            self._send_key_to(popup, Qt.Key_Down)
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
+            fw = QApplication.focusWidget()
+            if isinstance(fw, QListWidget) and fw.currentRow() + 1 < fw.count():
+                fw.setCurrentRow(fw.currentRow() + 1)
+                return
             self._move_focus_in(modal, 0, 1)
             return
         if self._sidebar_has_focus():
             self._gamepad_step_sidebar(1)
             return
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QListWidget) and fw.currentRow() + 1 < fw.count():
+            fw.setCurrentRow(fw.currentRow() + 1)
+            return
+        if hasattr(self, "topbar") and fw is not None and self.topbar.isAncestorOf(fw):
+            page = self._active_page_widget()
+            if page is self.library and self.library._view_mode == "shelf":
+                self._move_focus_in(self.library, 0, 1)
+            else:
+                self._move_focus_in(page, 0, 1)
+            return
         if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
+            if fw is not self.library.canvas and fw is not None and self.library.isAncestorOf(fw):
+                self.library.focus_canvas()
+                return
             self.library.canvas.toggle_flip()
             return
         self._move_focus_in(self._active_page_widget(), 0, 1)
 
     def _gamepad_confirm(self) -> None:
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            self._send_key_to(popup, Qt.Key_Return)
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
             if not self._activate_focused(modal):
@@ -2794,9 +2969,17 @@ class MainWindow(QMainWindow):
             if isinstance(fw, QPushButton):
                 fw.click()
             return
+        fw = QApplication.focusWidget()
+        if hasattr(self, "topbar") and fw is not None and self.topbar.isAncestorOf(fw):
+            self._activate_focused(self.topbar)
+            return
         if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
+            if fw is not None and fw is not self.library.canvas and self.library.isAncestorOf(fw):
+                if self._activate_focused(self.library):
+                    return
             if self.library.canvas.is_case_open():
                 self.library.canvas.toggle_media_pulled()
+                self.gamepad.rumble(7000, 11000, 55)
                 return
             game = self.library.canvas.current_game()
             if game is not None:
@@ -2805,6 +2988,10 @@ class MainWindow(QMainWindow):
         self._activate_focused(self._active_page_widget())
 
     def _gamepad_back(self) -> None:
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            popup.close()
+            return
         modal = QApplication.activeModalWidget()
         if modal is not None:
             if isinstance(modal, QDialog):
@@ -2817,9 +3004,24 @@ class MainWindow(QMainWindow):
         if self._fullscreen_mode:
             self.toggle_fullscreen_mode()
             return
+        if hasattr(self, "search") and self.search.text().strip():
+            self.search.clear()
+            return
+        fw = QApplication.focusWidget()
+        if (
+            self._current_page_key in ("library", "favorites")
+            and self.library._view_mode == "shelf"
+            and fw is not None
+            and fw is not self.library.canvas
+            and (self.library.isAncestorOf(fw) or (hasattr(self, "topbar") and self.topbar.isAncestorOf(fw)))
+        ):
+            self.library.focus_canvas()
+            return
+        if self._go_back_page():
+            return
         if self._sidebar_has_focus():
             page = self._active_page_widget()
-            if page is self.library:
+            if page is self.library and self.library._view_mode == "shelf":
                 self.library.focus_canvas()
             else:
                 self._move_focus_in(page, 1, 0)
@@ -2845,16 +3047,40 @@ class MainWindow(QMainWindow):
             self.library.canvas.toggle_case_open()
             self.gamepad.rumble(9000, 14000, 75)
 
+    def _gamepad_context_menu(self) -> None:
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+            return
+        game = self._gamepad_focused_game()
+        if game is None:
+            return
+        fw = QApplication.focusWidget() or self.library.canvas
+        pos = fw.mapToGlobal(fw.rect().center())
+        self._show_game_menu(game, pos)
+
     def _open_gamepad_guide_menu(self) -> None:
-        if QApplication.activeModalWidget() is not None:
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
             return
         actions = [
             ("gp:play", "Lanzar juego seleccionado"),
+            ("gp:eject_disc", "Sacar / meter disco de la carcasa"),
+            ("gp:open_case", "Abrir / cerrar carcasa 3D"),
+            ("gp:flip", "Girar carcasa (portada / contraportada)"),
+            ("gp:zoom", "Zoom a la contraportada"),
+            ("gp:context", "Opciones del juego (menú contextual)"),
+            ("gp:details", "Ver ficha del juego"),
+            ("gp:favorite", "Añadir / quitar de favoritos"),
             ("gp:view3d", "Cambiar modo de exposición 3D"),
             ("act:fullscreen", "Alternar modo Consola / TV (F11)"),
+            ("act:search", "Buscar juegos"),
+            ("act:add_game", "Añadir juego manualmente"),
+            ("act:scan", "Buscar juegos en carpetas"),
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
+            ("nav:favorites", "Ir a Favoritos"),
             ("nav:stats", "Ir a Estadísticas / Tu Año en Exedra"),
+            ("nav:achievements", "Ir a Logros"),
+            ("nav:emulators", "Ir a Emuladores"),
+            ("nav:health", "Ir a Estado / Salud"),
             ("nav:settings", "Ir a Ajustes"),
             ("gp:quit", "Cerrar Exedra"),
         ]
@@ -2864,14 +3090,43 @@ class MainWindow(QMainWindow):
             return
         aid = dlg.selected_id
         if aid == "gp:play":
-            cur = self.library.canvas.current_game()
+            cur = self._gamepad_focused_game()
             if cur is not None:
                 self._play(cur)
+        elif aid == "gp:eject_disc":
+            if self._current_page_key not in ("library", "favorites") or self.library._view_mode != "shelf":
+                self._navigate("library")
+                self.library.set_view_mode("shelf")
+            canvas = self.library.canvas
+            if not canvas.is_case_open():
+                canvas.set_case_open(True)
+                canvas.set_media_pulled(True)
+            else:
+                canvas.toggle_media_pulled()
+            self.gamepad.rumble(8000, 13000, 65)
+        elif aid == "gp:open_case":
+            self._gamepad_open_case()
+        elif aid == "gp:flip":
+            self._gamepad_flip()
+        elif aid == "gp:zoom":
+            self._gamepad_zoom()
+        elif aid == "gp:context":
+            self._gamepad_context_menu()
+        elif aid == "gp:details":
+            self._gamepad_details()
+        elif aid == "gp:favorite":
+            self._gamepad_favorite()
         elif aid == "gp:view3d":
             mode = self.library.cycle_display_mode()
             self.toast.show_message(f"Vista 3D: {mode}")
         elif aid == "act:fullscreen":
             self.toggle_fullscreen_mode()
+        elif aid == "act:search":
+            self._focus_search()
+        elif aid == "act:add_game":
+            self._add_game()
+        elif aid == "act:scan":
+            self._scan_pc_games()
         elif aid.startswith("nav:"):
             self._navigate(aid.split(":", 1)[1])
         elif aid == "gp:quit":
@@ -2902,13 +3157,23 @@ class MainWindow(QMainWindow):
             self._focus_sidebar()
 
     def _gamepad_right_stick(self, rx: float, ry: float) -> None:
-        if QApplication.activeModalWidget() is not None:
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
             return
         if self._current_page_key in ("library", "favorites") and self.library._view_mode == "shelf":
-            if self.library.canvas.is_back_zoomed():
-                self.library.canvas.inspect_by(rx * 3.8, -ry * 3.2)
-            elif self.library.canvas.is_flipped():
-                self.library.canvas.scroll_synopsis(-ry * 18.0)
+            canvas = self.library.canvas
+            if canvas.is_flipped() and not canvas.is_back_zoomed():
+                if ry != 0.0:
+                    canvas.scroll_synopsis(-ry * 18.0)
+                if rx != 0.0:
+                    canvas.inspect_by(rx * 3.8, 0.0)
+            else:
+                canvas.inspect_by(rx * 3.8, -ry * 3.2)
+            return
+        page = self._active_page_widget()
+        scroll = page.findChild(QScrollArea)
+        if scroll is not None and ry != 0.0:
+            bar = scroll.verticalScrollBar()
+            bar.setValue(bar.value() - int(ry * 36))
 
     def _gamepad_trigger_scroll(self, direction: float) -> None:
         if QApplication.activeModalWidget() is not None:
