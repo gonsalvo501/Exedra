@@ -2176,12 +2176,11 @@ class ShelfCanvas(QWidget):
             painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
-            # Draw cases tucked flush on the shelf surface with subtle natural placement & depth stagger
+            # Draw cases tucked flush on the shelf surface with bookcase perspective & subtle natural placement
             x_cursor = inner_wall_left + inner_pad_x
-            row_count = len(row_items)
-            row_total_w = sum(sw for _, sw, _, _ in row_items)
-            has_bookend = (x_cursor + row_total_w) < (inner_wall_right - 42.0)
-            for idx_in_row, (pos, slot_w, item_w, item_h) in enumerate(row_items):
+            shelf_cx = inner_wall_left + inner_wall_w * 0.5
+            half_span = max(1.0, inner_wall_w * 0.5)
+            for pos, slot_w, item_w, item_h in row_items:
                 item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
                 depth_shift = (1.0 - item.profile.depth_scale) * 3.5
@@ -2190,11 +2189,12 @@ class ShelfCanvas(QWidget):
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
 
-                # Deterministic micro-tilt (±0.4 deg) + subtle lean on last case if bookend is present
+                # Deterministic micro-tilt (±0.4 deg)
                 seed_val = sum(ord(ch) for ch in (item.game.id or item.game.title or ""))
                 micro_deg = ((seed_val % 9) - 4) * 0.10
-                if has_bookend and idx_in_row == row_count - 1 and row_count > 1:
-                    micro_deg = 1.6
+                norm_x = max(-1.0, min(1.0, (cx - shelf_cx) / half_span))
+                persp_ry = round((90.0 + norm_x * 14.0) / 3.0) * 3.0
+                persp_rx = -3.0
 
                 if self._launching_anim and pos == self.index:
                     launch_start_rect = target
@@ -2202,7 +2202,7 @@ class ShelfCanvas(QWidget):
                     continue
 
                 if pos == self._hover_index:
-                    hover_draw_info = (item, target, slot_w)
+                    hover_draw_info = (item, target, slot_w, persp_ry, persp_rx)
                     x_cursor += slot_w
                     continue
 
@@ -2215,8 +2215,8 @@ class ShelfCanvas(QWidget):
                     base_book_h,
                     selected=False,
                     override_target=target,
-                    override_ry=80.0,
-                    override_rx=0.0,
+                    override_ry=persp_ry,
+                    override_rx=persp_rx,
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
@@ -2232,32 +2232,9 @@ class ShelfCanvas(QWidget):
                         painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
                 x_cursor += slot_w
 
-            # Realistic brass & wood L-shaped bookend when shelf row is not full
-            if has_bookend and row_count > 0:
-                bx = x_cursor + 2.0
-                be_h = base_book_h * 0.42
-                be_y = shelf_bottom - be_h - 11.0
-                painter.save()
-                # Vertical brass plate
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(pal["plaque_border"]))
-                painter.drawRoundedRect(QRectF(bx, be_y, 3.5, be_h), 1.0, 1.0)
-                # Weighted wood/metal block
-                blk_h = be_h * 0.82
-                blk_y = shelf_bottom - blk_h - 11.0
-                blk_grad = QLinearGradient(bx + 3.5, blk_y, bx + 16.5, blk_y)
-                blk_grad.setColorAt(0.0, QColor(pal["surf_bot"]))
-                blk_grad.setColorAt(1.0, QColor(pal["bg_dark"]))
-                painter.setBrush(blk_grad)
-                painter.drawRoundedRect(QRectF(bx + 3.5, blk_y, 13.0, blk_h), 1.5, 1.5)
-                # Bottom brass foot
-                painter.setBrush(QColor(pal["plaque_border"]))
-                painter.drawRect(QRectF(bx, shelf_bottom - 13.0, 17.5, 2.5))
-                painter.restore()
-
         # Draw hovered book on top at 60fps using cached texture (slides forward & tilts slightly, no scale up, no front rotation)
         if hover_draw_info is not None:
-            h_item, h_target, h_slot = hover_draw_info
+            h_item, h_target, h_slot, h_ry, h_rx = hover_draw_info
             pull_t = max(0.0, min(1.0, float(self._hover_lift)))
             gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
                 h_item,
@@ -2268,8 +2245,8 @@ class ShelfCanvas(QWidget):
                 base_book_h,
                 selected=False,
                 override_target=h_target,
-                override_ry=80.0,
-                override_rx=0.0,
+                override_ry=h_ry,
+                override_rx=h_rx,
             )
             if gl_pix is not None and not gl_pix.isNull():
                 dr = QRectF(h_target.center().x() - out_w / 2.0, h_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
