@@ -2075,7 +2075,7 @@ class ShelfCanvas(QWidget):
                 part = 0
                 for pos in indices:
                     prof = self.items[pos].profile
-                    slot_w = max(30.0, min(54.0, 42.0 * prof.depth_scale))
+                    slot_w = max(36.0, min(58.0, 46.0 * prof.depth_scale))
                     item_w = base_book_w * prof.w_scale
                     item_h = base_book_h * prof.h_scale
                     if cur_row and cur_w + slot_w > usable_row_w:
@@ -2193,34 +2193,33 @@ class ShelfCanvas(QWidget):
             painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
-            # Draw cases tucked flush on the shelf surface with bookcase perspective & subtle natural placement
+            # Draw cases tucked flush on the shelf surface, ordered outside-in toward center so neighbors occlude naturally
             x_cursor = inner_wall_left + inner_pad_x
             shelf_cx = inner_wall_left + inner_wall_w * 0.5
             half_span = max(1.0, inner_wall_w * 0.5)
+            row_slots: list[tuple[int, float, float, QRectF, float, float]] = []
             for pos, slot_w, item_w, item_h in row_items:
-                item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
-                depth_shift = (1.0 - item.profile.depth_scale) * 3.0
-                by = shelf_bottom - item_h - 8.0 - depth_shift
+                by = shelf_bottom - item_h - 11.0
                 target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
-
-                # Deterministic micro-tilt (±0.4 deg)
-                seed_val = sum(ord(ch) for ch in (item.game.id or item.game.title or ""))
-                micro_deg = ((seed_val % 9) - 4) * 0.10
                 norm_x = max(-1.0, min(1.0, (cx - shelf_cx) / half_span))
-                persp_ry = round((90.0 + norm_x * 14.0) / 3.0) * 3.0
-                persp_rx = -3.0
+                persp_ry = round((90.0 + norm_x * 9.0) / 3.0) * 3.0
+                persp_rx = -2.5
+                row_slots.append((pos, slot_w, cx, target, persp_ry, persp_rx))
+                x_cursor += slot_w
 
+            # Painter's algorithm: draw furthest from center first so inner cases properly occlude outer side faces
+            row_slots.sort(key=lambda s: -abs(s[2] - shelf_cx))
+            for pos, slot_w, cx, target, persp_ry, persp_rx in row_slots:
+                item = self.items[pos]
                 if self._launching_anim and pos == self.index:
                     launch_start_rect = target
-                    x_cursor += slot_w
                     continue
 
                 if pos == self._hover_index:
                     hover_draw_info = (item, target, slot_w, persp_ry, persp_rx)
-                    x_cursor += slot_w
                     continue
 
                 gl_pix, _t, out_w, out_h, *_rest = self._render_gl_case(
@@ -2237,17 +2236,7 @@ class ShelfCanvas(QWidget):
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
-                    if abs(micro_deg) > 0.05:
-                        painter.save()
-                        piv = QPointF(target.center().x(), target.bottom())
-                        painter.translate(piv)
-                        painter.rotate(micro_deg)
-                        painter.translate(-piv)
-                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
-                        painter.restore()
-                    else:
-                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
-                x_cursor += slot_w
+                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
 
         # Draw hovered book on top at 60fps using cached texture (slides forward & tilts slightly, no scale up, no front rotation)
         if hover_draw_info is not None:
