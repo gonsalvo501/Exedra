@@ -668,6 +668,8 @@ class ShelfCanvas(QWidget):
         self._right_dragging = False
         self._suppress_context_menu = False
         self._stage_style = "default"
+        self._shelf_material = "walnut"
+        self._wood_tex_caches: dict[str, QPixmap] = {}
         self._display_mode = "carousel"
         self._mode_scroll_y = 0.0
         self._mode_scroll_target_y = 0.0
@@ -1191,6 +1193,14 @@ class ShelfCanvas(QWidget):
             clean = "default"
         if self._stage_style != clean:
             self._stage_style = clean
+            self.update()
+
+    def set_shelf_material(self, material: str) -> None:
+        clean = (material or "walnut").strip().lower()
+        if clean not in {"walnut", "oak", "matte_black", "industrial", "white_lacquer"}:
+            clean = "walnut"
+        if self._shelf_material != clean:
+            self._shelf_material = clean
             self.update()
 
     def _trim_item_caches(self) -> None:
@@ -1866,29 +1876,78 @@ class ShelfCanvas(QWidget):
 
         painter.end()
 
+    _SHELF_MATERIALS: dict[str, dict[str, str]] = {
+        "walnut": {
+            "bg_dark": "#120b07", "bg_mid": "#251a12",
+            "surf_top": "#22150d", "surf_bot": "#533623",
+            "tex_base": "#3d2719", "tex_a": "#462d1d", "tex_b": "#382316",
+            "grain_dark": "#25150c", "grain_light": "#5b3b26",
+            "plaque_top": "#3f2e1b", "plaque_mid": "#261a0e", "plaque_bot": "#181008",
+            "plaque_border": "#c49a52", "plaque_text": "#f5dca0",
+        },
+        "oak": {
+            "bg_dark": "#261a10", "bg_mid": "#402c1b",
+            "surf_top": "#362516", "surf_bot": "#8b6540",
+            "tex_base": "#7a5735", "tex_a": "#87613d", "tex_b": "#6c4c2e",
+            "grain_dark": "#4e341c", "grain_light": "#a3784e",
+            "plaque_top": "#4c351e", "plaque_mid": "#312111", "plaque_bot": "#1f1409",
+            "plaque_border": "#d8b46e", "plaque_text": "#fff1cc",
+        },
+        "matte_black": {
+            "bg_dark": "#08090b", "bg_mid": "#14161b",
+            "surf_top": "#0e1014", "surf_bot": "#22262e",
+            "tex_base": "#181a20", "tex_a": "#1e2128", "tex_b": "#13151a",
+            "grain_dark": "#0b0c0f", "grain_light": "#2a2e38",
+            "plaque_top": "#272b34", "plaque_mid": "#181b22", "plaque_bot": "#101217",
+            "plaque_border": "#94a3b8", "plaque_text": "#e2e8f0",
+        },
+        "industrial": {
+            "bg_dark": "#0d1015", "bg_mid": "#1a2029",
+            "surf_top": "#151a22", "surf_bot": "#313b49",
+            "tex_base": "#252d38", "tex_a": "#2c3542", "tex_b": "#1f2630",
+            "grain_dark": "#13171e", "grain_light": "#445062",
+            "plaque_top": "#333c4a", "plaque_mid": "#202731", "plaque_bot": "#141920",
+            "plaque_border": "#cbd5e1", "plaque_text": "#f1f5f9",
+        },
+        "white_lacquer": {
+            "bg_dark": "#787f8a", "bg_mid": "#b4bac4",
+            "surf_top": "#a8afb9", "surf_bot": "#e5e7eb",
+            "tex_base": "#d9dde3", "tex_a": "#e5e7eb", "tex_b": "#cfd4dc",
+            "grain_dark": "#bec4ce", "grain_light": "#f8fafc",
+            "plaque_top": "#374151", "plaque_mid": "#1f2937", "plaque_bot": "#111827",
+            "plaque_border": "#9ca3af", "plaque_text": "#f9fafb",
+        },
+    }
+
+    def _shelf_palette(self) -> dict[str, str]:
+        return self._SHELF_MATERIALS.get(getattr(self, "_shelf_material", "walnut"), self._SHELF_MATERIALS["walnut"])
+
     def _wood_grain_pixmap(self) -> QPixmap:
-        cached = getattr(self, "_wood_tex_cache", None)
+        mat = getattr(self, "_shelf_material", "walnut")
+        cached = self._wood_tex_caches.get(mat)
         if cached is not None and not cached.isNull():
             return cached
+        pal = self._shelf_palette()
         import random as _rnd
         w, h = 256, 64
         pix = QPixmap(w, h)
-        pix.fill(QColor("#3d2719"))
+        pix.fill(QColor(pal["tex_base"]))
         p = QPainter(pix)
         rng = _rnd.Random(7731)
         grad = QLinearGradient(0, 0, w, h)
-        grad.setColorAt(0.0, QColor("#462d1d"))
-        grad.setColorAt(0.5, QColor("#382316"))
-        grad.setColorAt(1.0, QColor("#432a1b"))
+        grad.setColorAt(0.0, QColor(pal["tex_a"]))
+        grad.setColorAt(0.5, QColor(pal["tex_b"]))
+        grad.setColorAt(1.0, QColor(pal["tex_a"]))
         p.fillRect(0, 0, w, h, grad)
-        for _ in range(44):
+        grain_count = 18 if mat in {"industrial", "white_lacquer"} else 44
+        for _ in range(grain_count):
             y = rng.uniform(0.0, float(h))
-            tone = QColor("#25150c" if rng.random() < 0.55 else "#5b3b26")
-            tone.setAlpha(rng.randint(24, 64))
-            p.setPen(QPen(tone, rng.uniform(0.7, 2.2)))
-            p.drawLine(0, int(y), w, int(y + rng.uniform(-3.0, 3.0)))
+            tone = QColor(pal["grain_dark"] if rng.random() < 0.55 else pal["grain_light"])
+            tone.setAlpha(rng.randint(16, 48) if mat == "white_lacquer" else rng.randint(24, 64))
+            p.setPen(QPen(tone, rng.uniform(0.7, 2.0)))
+            p.drawLine(0, int(y), w, int(y + rng.uniform(-2.0, 2.0)))
         p.end()
-        self._wood_tex_cache = pix
+        self._wood_tex_caches[mat] = pix
         return pix
 
     def _paint_launching_overlay(
@@ -2032,18 +2091,22 @@ class ShelfCanvas(QWidget):
         self._mode_scroll_target_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_target_y))
         self._mode_scroll_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_y))
 
+        pal = self._shelf_palette()
         wood_tex = self._wood_grain_pixmap()
         painter.save()
 
-        # Opaque wooden cabinet interior
+        # Opaque cabinet interior with corner bevel depth
         interior_rect = QRectF(inner_wall_left, content_top, inner_wall_w, content_h)
         back_grad = QLinearGradient(interior_rect.left(), 0, interior_rect.right(), 0)
-        back_grad.setColorAt(0.0, QColor("#120b07"))
-        back_grad.setColorAt(0.06, QColor("#1f150e"))
-        back_grad.setColorAt(0.50, QColor("#251a12"))
-        back_grad.setColorAt(0.94, QColor("#1f150e"))
-        back_grad.setColorAt(1.0, QColor("#120b07"))
+        back_grad.setColorAt(0.0, QColor(pal["bg_dark"]))
+        back_grad.setColorAt(0.06, QColor(pal["bg_mid"]))
+        back_grad.setColorAt(0.50, QColor(pal["bg_mid"]))
+        back_grad.setColorAt(0.94, QColor(pal["bg_mid"]))
+        back_grad.setColorAt(1.0, QColor(pal["bg_dark"]))
         painter.fillRect(interior_rect, back_grad)
+        painter.setPen(QPen(QColor(0, 0, 0, 145), 2.0))
+        painter.drawLine(int(inner_wall_left + 1.0), int(content_top), int(inner_wall_left + 1.0), int(content_top + content_h))
+        painter.drawLine(int(inner_wall_right - 1.0), int(content_top), int(inner_wall_right - 1.0), int(content_top + content_h))
 
         # Clip shelves & books strictly inside cornice & plinth
         painter.save()
@@ -2072,11 +2135,14 @@ class ShelfCanvas(QWidget):
                 QPointF(inner_wall_left, shelf_bottom),
             ])
             top_grad = QLinearGradient(0, shelf_bottom - 20.0, 0, shelf_bottom)
-            top_grad.setColorAt(0.0, QColor("#22150d"))
-            top_grad.setColorAt(1.0, QColor("#533623"))
+            top_grad.setColorAt(0.0, QColor(pal["surf_top"]))
+            top_grad.setColorAt(1.0, QColor(pal["surf_bot"]))
             painter.setPen(Qt.NoPen)
             painter.setBrush(top_grad)
             painter.drawPolygon(top_surf)
+            # Subtle back-wall-to-shelf architectural seam
+            painter.setPen(QPen(QColor(0, 0, 0, 130), 1.2))
+            painter.drawLine(int(inner_wall_left), int(shelf_bottom - 20.0), int(inner_wall_right), int(shelf_bottom - 20.0))
 
             # Front wooden shelf lip (seamless join to side uprights)
             lip_rect = QRectF(inner_wall_left, shelf_bottom, inner_wall_w, 20.0)
@@ -2092,33 +2158,43 @@ class ShelfCanvas(QWidget):
             us_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
             painter.fillRect(under_shadow, us_grad)
 
-            # Beveled brass system plaque with corner rivets
+            # Beveled system plaque with corner rivets
             plaque_w = min(210.0, max(84.0, float(len(sys_label)) * 9.0 + 30.0))
             plaque_rect = QRectF(lip_rect.left() + 14.0, lip_rect.top() + 2.0, plaque_w, 16.0)
             plaque_grad = QLinearGradient(plaque_rect.left(), plaque_rect.top(), plaque_rect.left(), plaque_rect.bottom())
-            plaque_grad.setColorAt(0.0, QColor("#3f2e1b"))
-            plaque_grad.setColorAt(0.5, QColor("#261a0e"))
-            plaque_grad.setColorAt(1.0, QColor("#181008"))
-            painter.setPen(QPen(QColor("#c49a52"), 1.0))
+            plaque_grad.setColorAt(0.0, QColor(pal["plaque_top"]))
+            plaque_grad.setColorAt(0.5, QColor(pal["plaque_mid"]))
+            plaque_grad.setColorAt(1.0, QColor(pal["plaque_bot"]))
+            painter.setPen(QPen(QColor(pal["plaque_border"]), 1.0))
             painter.setBrush(plaque_grad)
             painter.drawRoundedRect(plaque_rect, 3.0, 3.0)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor("#d8b46e"))
+            painter.setBrush(QColor(pal["plaque_border"]))
             for rx_off, ry_off in ((4.5, 4.5), (plaque_w - 6.5, 4.5), (4.5, 11.5), (plaque_w - 6.5, 11.5)):
                 painter.drawEllipse(QPointF(plaque_rect.left() + rx_off, plaque_rect.top() + ry_off), 1.2, 1.2)
-            painter.setPen(QColor("#f5dca0"))
+            painter.setPen(QColor(pal["plaque_text"]))
             painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
-            # Draw cases tucked flush on the shelf surface (strictly above front lip, no shadows)
+            # Draw cases tucked flush on the shelf surface with subtle natural placement & depth stagger
             x_cursor = inner_wall_left + inner_pad_x
-            for pos, slot_w, item_w, item_h in row_items:
+            row_count = len(row_items)
+            row_total_w = sum(sw for _, sw, _, _ in row_items)
+            has_bookend = (x_cursor + row_total_w) < (inner_wall_right - 42.0)
+            for idx_in_row, (pos, slot_w, item_w, item_h) in enumerate(row_items):
                 item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
-                by = shelf_bottom - item_h - 17.0
+                depth_shift = (1.0 - item.profile.depth_scale) * 3.5
+                by = shelf_bottom - item_h - 17.0 - depth_shift
                 target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
+
+                # Deterministic micro-tilt (±0.4 deg) + subtle lean on last case if bookend is present
+                seed_val = sum(ord(ch) for ch in (item.game.id or item.game.title or ""))
+                micro_deg = ((seed_val % 9) - 4) * 0.10
+                if has_bookend and idx_in_row == row_count - 1 and row_count > 1:
+                    micro_deg = 1.6
 
                 if self._launching_anim and pos == self.index:
                     launch_start_rect = target
@@ -2144,8 +2220,40 @@ class ShelfCanvas(QWidget):
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
-                    painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                    if abs(micro_deg) > 0.05:
+                        painter.save()
+                        piv = QPointF(target.center().x(), target.bottom())
+                        painter.translate(piv)
+                        painter.rotate(micro_deg)
+                        painter.translate(-piv)
+                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
+                        painter.restore()
+                    else:
+                        painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
                 x_cursor += slot_w
+
+            # Realistic brass & wood L-shaped bookend when shelf row is not full
+            if has_bookend and row_count > 0:
+                bx = x_cursor + 2.0
+                be_h = base_book_h * 0.42
+                be_y = shelf_bottom - be_h - 11.0
+                painter.save()
+                # Vertical brass plate
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(pal["plaque_border"]))
+                painter.drawRoundedRect(QRectF(bx, be_y, 3.5, be_h), 1.0, 1.0)
+                # Weighted wood/metal block
+                blk_h = be_h * 0.82
+                blk_y = shelf_bottom - blk_h - 11.0
+                blk_grad = QLinearGradient(bx + 3.5, blk_y, bx + 16.5, blk_y)
+                blk_grad.setColorAt(0.0, QColor(pal["surf_bot"]))
+                blk_grad.setColorAt(1.0, QColor(pal["bg_dark"]))
+                painter.setBrush(blk_grad)
+                painter.drawRoundedRect(QRectF(bx + 3.5, blk_y, 13.0, blk_h), 1.5, 1.5)
+                # Bottom brass foot
+                painter.setBrush(QColor(pal["plaque_border"]))
+                painter.drawRect(QRectF(bx, shelf_bottom - 13.0, 17.5, 2.5))
+                painter.restore()
 
         # Draw hovered book on top at 60fps using cached texture (slides forward & tilts slightly, no scale up, no front rotation)
         if hover_draw_info is not None:
@@ -2460,6 +2568,26 @@ class ShelfCanvas(QWidget):
                 item.pixmap,
                 lambda painter, rect: self._paint_placeholder(painter, rect, item),
             )
+            # Material-specific finish: matte cardboard edge wear on retro boxes vs plastic specular on modern cases
+            retro_cardboard = profile.key in {"snes", "n64", "gba", "gb", "gbc", "nes", "megadrive", "saturn", "dreamcast"}
+            if retro_cardboard:
+                buf.setPen(QPen(QColor(255, 240, 210, 34), 2.2))
+                buf.setBrush(Qt.NoBrush)
+                buf.drawRoundedRect(frame.adjusted(1.0, 1.0, -1.0, -1.0), radius, radius)
+                matte = QLinearGradient(frame.topLeft(), frame.bottomRight())
+                matte.setColorAt(0.0, QColor(255, 245, 220, 14))
+                matte.setColorAt(1.0, QColor(15, 10, 5, 22))
+                buf.setPen(Qt.NoPen)
+                buf.setBrush(QBrush(matte))
+                buf.drawRoundedRect(frame, radius, radius)
+            else:
+                sheen = QLinearGradient(frame.topLeft(), QPointF(width * 0.58, height * 0.52))
+                sheen.setColorAt(0.0, QColor(255, 255, 255, 22))
+                sheen.setColorAt(0.45, QColor(255, 255, 255, 6))
+                sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+                buf.setPen(Qt.NoPen)
+                buf.setBrush(QBrush(sheen))
+                buf.drawRoundedRect(frame, radius, radius)
             self._paint_status_badges(buf, art, item)
 
         buf.end()

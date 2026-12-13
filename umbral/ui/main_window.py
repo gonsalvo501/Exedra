@@ -391,6 +391,7 @@ class MainWindow(QMainWindow):
         self.settings_page.style_changed.connect(self._set_style)
         self.settings_page.halo_changed.connect(self._set_halo)
         self.settings_page.stage_changed.connect(self._set_stage)
+        self.settings_page.shelf_material_changed.connect(self._set_shelf_material)
         self.settings_page.sync_achievements_requested.connect(self._sync_achievements_now)
         self.settings_page.reduce_animations_changed.connect(self._set_reduced_motion)
         self.settings_page.open_data.connect(self._open_data)
@@ -431,6 +432,7 @@ class MainWindow(QMainWindow):
             )
             self._startup_overlay.show_loading()
         self._layout_chrome()
+        self.library.canvas.set_shelf_material(str(self.store.settings.get("shelf_material", "walnut")))
 
         search_shortcut = QShortcut(QKeySequence("Ctrl+F"), self)
         search_shortcut.activated.connect(self._focus_search)
@@ -2156,6 +2158,10 @@ class MainWindow(QMainWindow):
     def _set_stage(self, stage: str) -> None:
         self.library.canvas.set_stage_style(stage)
         self.toast.show_message("Escenario 3D actualizado.")
+
+    def _set_shelf_material(self, material: str) -> None:
+        self.library.canvas.set_shelf_material(material)
+        self.toast.show_message("Material de estantería actualizado.")
 
     def _set_reduced_motion(self, enabled: bool) -> None:
         set_reduced_motion(enabled)

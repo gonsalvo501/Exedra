@@ -1866,6 +1866,7 @@ class SettingsPage(QWidget):
     halo_changed = Signal(bool)
     reduce_animations_changed = Signal(bool)
     stage_changed = Signal(str)
+    shelf_material_changed = Signal(str)
     sync_achievements_requested = Signal()
 
     def __init__(self, store: Store, parent: Optional[QWidget] = None) -> None:
@@ -2194,6 +2195,28 @@ class SettingsPage(QWidget):
         stage_row.addStretch(1)
         layout.addLayout(stage_row)
 
+        mat_row = QHBoxLayout()
+        mat_row.setSpacing(10)
+        mat_lbl = QLabel("Material de estantería:")
+        mat_row.addWidget(mat_lbl)
+        mat_combo = QComboBox()
+        for key, label in (
+            ("walnut", "Nogal oscuro"),
+            ("oak", "Roble claro"),
+            ("matte_black", "Fresno negro mate"),
+            ("industrial", "Metal industrial"),
+            ("white_lacquer", "Lacado blanco"),
+        ):
+            mat_combo.addItem(label, key)
+        cur_mat = str(self.store.settings.get("shelf_material", "walnut"))
+        mat_idx = mat_combo.findData(cur_mat)
+        mat_combo.setCurrentIndex(mat_idx if mat_idx >= 0 else 0)
+        mat_combo.currentIndexChanged.connect(self._change_shelf_material)
+        self.shelf_material_combo = mat_combo
+        mat_row.addWidget(mat_combo)
+        mat_row.addStretch(1)
+        layout.addLayout(mat_row)
+
         layout.addWidget(SectionHeader("Animaciones"))
         reduce_anim_check = QCheckBox("Reducir animaciones (transiciones instantáneas)")
         reduce_anim_check.setChecked(bool(self.store.settings.get("reduce_animations", False)))
@@ -2371,6 +2394,12 @@ class SettingsPage(QWidget):
         self.store.settings["shelf_stage"] = stage
         self.store.save_settings()
         self.stage_changed.emit(stage)
+
+    def _change_shelf_material(self) -> None:
+        material = str(self.shelf_material_combo.currentData() or "walnut")
+        self.store.settings["shelf_material"] = material
+        self.store.save_settings()
+        self.shelf_material_changed.emit(material)
 
     def _add_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Selecciona una carpeta de juegos")
