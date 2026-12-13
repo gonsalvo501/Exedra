@@ -1644,7 +1644,7 @@ class StartupOverlay(QWidget):
         bg_pix = self._ensure_bg_cache(self.width(), self.height(), style)
         painter.drawPixmap(0, 0, bg_pix)
 
-        # Typography & exact glyph-edge measurement for "EXEDRA" (cached per heading font)
+        # Typography measurement for "EXEDRA" (cached per heading font)
         font_name = style.heading_font or "Cinzel"
         if self._title_font is None or self._font_cache_key != font_name:
             tf = QFont(font_name)
@@ -1652,27 +1652,7 @@ class StartupOverlay(QWidget):
             tf.setWeight(QFont.DemiBold)
             tf.setLetterSpacing(QFont.AbsoluteSpacing, 12.0)
             self._title_font = tf
-            fm = QFontMetrics(tf)
-            self._text_w = float(fm.horizontalAdvance("EXEDRA"))
-            e_path = QPainterPath()
-            e_path.addText(0.0, 0.0, tf, "E")
-            e_br = e_path.boundingRect()
-            a_path = QPainterPath()
-            a_path.addText(0.0, 0.0, tf, "A")
-            a_br = a_path.boundingRect()
-            full_path = QPainterPath()
-            full_path.addText(0.0, 0.0, tf, "EXEDRA")
-            full_br = full_path.boundingRect()
-            # Visual center offset & exact outer stem/leg coordinates relative to text center
-            self._cap_top_dy = float(e_br.top() - (e_br.top() + e_br.bottom()) * 0.5)
-            self._cap_bot_dy = float(e_br.bottom() - (e_br.top() + e_br.bottom()) * 0.5)
-            self._text_draw_dy = float(-(e_br.top() + e_br.bottom()) * 0.5)
-            full_cx = float((full_br.left() + full_br.right()) * 0.5)
-            # E's vertical stem is ~3.5px inside E's left serif; A's right leg runs from apex to foot
-            self._e_stem_spread = float(full_cx - full_br.left() - 5.5)
-            self._a_apex_spread = float((full_br.right() - a_br.width() * 0.52) - full_cx)
-            self._a_foot_spread = float(full_br.right() - full_cx - 4.0)
-            self._text_cx_shift = float(-full_cx)
+            self._text_w = float(QFontMetrics(tf).horizontalAdvance("EXEDRA"))
             sf = QFont(font_name)
             sf.setPixelSize(16)
             sf.setLetterSpacing(QFont.AbsoluteSpacing, 5.5)
@@ -1683,52 +1663,29 @@ class StartupOverlay(QWidget):
         text = "EXEDRA"
         text_w = self._text_w
 
-        # Gem / Octagon geometry matching the new Exedra icon & fused E/A intro
-        oct_r = 68.0
-        flat = oct_r * 0.42
-        tri_w = 24.0
-        e_stem_spread = self._e_stem_spread
-        a_apex_spread = self._a_apex_spread
-        a_foot_spread = self._a_foot_spread
+        # Sharper, larger outer diamond geometry (acute mitered tips)
+        half_w = 42.0
+        half_h = 84.0
+        spread = text_w * 0.5 + 48.0
 
-        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close halves into center
+        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close brackets
         close_p = 0.0 if t <= 250.0 else self._ease_in_out_cubic((t - 250.0) / 650.0)
-        rem = 1.0 - close_p
-        e_off = e_stem_spread * rem
-        a_apex_off = a_apex_spread * rem
-        a_foot_off = a_foot_spread * rem
-        top_y = cy + self._cap_top_dy
-        bot_y = cy + self._cap_bot_dy
+        offset = spread * (1.0 - close_p)
 
-        # Draw "EXEDRA" clipped strictly between the two closing inner edges (no serifs poking out)
-        if e_off > 1.0 and a_foot_off > 1.0:
+        # Draw "EXEDRA" clipped strictly between the two closing half-diamond inner edges
+        clip_half = max(0.0, offset)
+        if clip_half > 1.0:
             painter.save()
-            clip_poly = QPainterPath()
-            clip_poly.moveTo(cx - e_off, top_y - 2.0)
-            clip_poly.lineTo(cx + a_apex_off, top_y - 2.0)
-            clip_poly.lineTo(cx + a_foot_off, bot_y + 2.0)
-            clip_poly.lineTo(cx - e_off, bot_y + 2.0)
-            clip_poly.closeSubpath()
-            painter.setClipPath(clip_poly)
+            clip_rect = QRectF(cx - clip_half, cy - 64.0, clip_half * 2.0, 128.0)
+            painter.setClipRect(clip_rect)
             painter.setFont(title_font)
             painter.setPen(accent_2)
-            painter.drawText(QPointF(cx + self._text_cx_shift, cy + self._text_draw_dy), text)
+            painter.drawText(QRectF(cx - text_w, cy - 52.0, text_w * 2.0, 104.0), Qt.AlignCenter, text)
             painter.restore()
 
-        # Draw left & right half-diamonds fused to E & A; when joined, reveal the classic outer & inner diamond + pulse
+        # Draw sharp left (<) and right (>) half-diamond brackets; when joined, draw a single closed diamond
         painter.setBrush(Qt.NoBrush)
-        if rem <= 0.01:
-            half_w = 42.0
-            half_h = 84.0
-            pulse_t = max(0.0, min(1.0, (t - 850.0) / 500.0))
-            pulse_wave = math.sin(pulse_t * math.pi)
-            sc = 1.0 + 0.07 * pulse_wave
-
-            painter.save()
-            painter.translate(cx, cy)
-            painter.scale(sc, sc)
-            painter.translate(-cx, -cy)
-
+        if offset <= 0.6:
             pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
             pen.setMiterLimit(4.0)
             painter.setPen(pen)
@@ -1739,23 +1696,20 @@ class StartupOverlay(QWidget):
             closed.lineTo(cx - half_w, cy)
             closed.closeSubpath()
             painter.drawPath(closed)
-            painter.restore()
         else:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(accent_2)
+            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
+            painter.setPen(pen)
 
             left_path = QPainterPath()
-            left_path.moveTo(cx - e_off + 0.8, top_y)
-            left_path.lineTo(cx - e_off - tri_w, cy)
-            left_path.lineTo(cx - e_off + 0.8, bot_y)
-            left_path.closeSubpath()
+            left_path.moveTo(cx - offset, cy - half_h)
+            left_path.lineTo(cx - offset - half_w, cy)
+            left_path.lineTo(cx - offset, cy + half_h)
             painter.drawPath(left_path)
 
             right_path = QPainterPath()
-            right_path.moveTo(cx + a_apex_off - 0.8, top_y)
-            right_path.lineTo(cx + a_foot_off + tri_w, cy)
-            right_path.lineTo(cx + a_foot_off - 0.8, bot_y)
-            right_path.closeSubpath()
+            right_path.moveTo(cx + offset, cy - half_h)
+            right_path.lineTo(cx + offset + half_w, cy)
+            right_path.lineTo(cx + offset, cy + half_h)
             painter.drawPath(right_path)
 
         # Signature "Gonzalo Sanjurjo" in the bottom-right corner
