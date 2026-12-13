@@ -678,7 +678,7 @@ def apply_update(new_exe: Path) -> None:
     except OSError as exc:
         folder_hint = "Descargas" if os.name == "nt" else ("Aplicaciones" if sys.platform == "darwin" else "~/.local/bin o Descargas")
         raise UpdateError(
-            f"No puedo escribir en la carpeta de Umbral. Mueve {target.name} a una carpeta "
+            f"No puedo escribir en la carpeta de Exedra. Mueve {target.name} a una carpeta "
             f"con permisos, como {folder_hint}, y vuelve a intentarlo."
         ) from exc
 
