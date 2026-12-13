@@ -462,8 +462,8 @@ def _stamp_spine_title(
     p = QPainter(out)
     p.setRenderHint(QPainter.Antialiasing)
     p.setRenderHint(QPainter.TextAntialiasing)
-    band_top = int(h * 0.21)
-    band_h = int(h * 0.62)
+    band_top = int(h * 0.29)
+    band_h = int(h * 0.57)
     band_x = int(w * 0.08)
     band_w = max(8, int(w * 0.84))
     # Opaque clean band matching the spine's color with subtle cylindrical bevel shading
@@ -473,12 +473,19 @@ def _stamp_spine_title(
     band_grad.setColorAt(1.0, base_col.darker(118))
     p.fillRect(band_x, band_top, band_w, band_h, band_grad)
 
-    title_reserve_bottom = 26 if favorite else 8
+    title_reserve_bottom = 24 if favorite else 6
     if clean:
-        font = QFont("Segoe UI", max(10, int(round(w * 0.38))), QFont.Bold)
+        usable_len = max(24, band_h - 10 - title_reserve_bottom)
+        px_size = max(10, int(round(w * 0.36)))
+        min_px = max(8, int(round(w * 0.25)))
+        font = QFont("Segoe UI", px_size, QFont.Bold)
         p.setFont(font)
         fm = p.fontMetrics()
-        usable_len = max(24, band_h - 14 - title_reserve_bottom)
+        while px_size > min_px and fm.horizontalAdvance(clean) > usable_len:
+            px_size -= 1
+            font.setPointSize(px_size)
+            p.setFont(font)
+            fm = p.fontMetrics()
         elided = fm.elidedText(clean, Qt.ElideRight, usable_len)
         p.save()
         p.translate(w * 0.5, band_top + (band_h - title_reserve_bottom) * 0.5 + 4.0)
