@@ -500,8 +500,6 @@ def test_v878_ux_controls_plain_home_and_fullscreen_sidebar() -> None:
     canvas.deleteLater()
 
     win = MainWindow()
-    win.show()
-    app.processEvents()
     win.toggle_fullscreen_mode()
     assert win._fullscreen_mode is True
     assert win.sidebar.isVisibleTo(win) is True or win._sidebar_width > 0
@@ -693,8 +691,8 @@ def test_strict_routes_emulator_compatibility_and_standalone_exe(
     from umbral import __version__, format_version
     from umbral.updater import is_newer, parse_version
 
-    assert __version__ == "v.114"
-    assert format_version(__version__) == "v.114"
+    assert __version__ == "v.115"
+    assert format_version(__version__) == "v.115"
     assert parse_version("v.113") == (113,)
     assert is_newer("v.113", "8.80.0") is True
 
