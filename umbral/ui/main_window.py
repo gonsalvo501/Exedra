@@ -110,7 +110,7 @@ class MainWindow(QMainWindow):
         set_reduced_motion(bool(self.store.settings.get("reduce_animations", False)))
         set_sounds_enabled(bool(self.store.settings.get("ui_sounds", True)))
         apply_style(style_key)
-        self.setWindowTitle("Umbral")
+        self.setWindowTitle("Exedra")
         self.setMinimumSize(1040, 660)
         screen = QApplication.primaryScreen()
         if screen is not None:
@@ -200,7 +200,7 @@ class MainWindow(QMainWindow):
         brand_row.addWidget(logo)
         brand_text = QVBoxLayout()
         brand_text.setSpacing(0)
-        name = QLabel("UMBRAL")
+        name = QLabel("EXEDRA")
         name.setObjectName("brandName")
         tagline = QLabel("ARCHIVO DE JUEGOS")
         tagline.setObjectName("tiny")
@@ -894,14 +894,14 @@ class MainWindow(QMainWindow):
             path = data_dir() / "detection.log"
             stamp = datetime.now().isoformat(timespec="seconds")
             with path.open("w", encoding="utf-8") as handle:
-                handle.write(f"Umbral {__version__} · detección {stamp}\n")
+                handle.write(f"Exedra {__version__} · detección {stamp}\n")
                 for line in lines:
                     handle.write(f"{line}\n")
         except OSError:
             pass
 
     def _export_full_zip(self) -> None:
-        default_name = f"umbral-backup-{format_version(__version__)}.zip"
+        default_name = f"exedra-backup-{format_version(__version__)}.zip"
         destination, _ = QFileDialog.getSaveFileName(
             self,
             "Exportar copia completa (.zip)",
@@ -941,13 +941,13 @@ class MainWindow(QMainWindow):
         target, _ = QFileDialog.getSaveFileName(
             self,
             "Exportar diagnóstico",
-            str(Path(folder) / "umbral-diagnostico.txt"),
+            str(Path(folder) / "exedra-diagnostico.txt"),
             "Texto (*.txt)",
         )
         if not target:
             return
         lines = [
-            f"Umbral {__version__}",
+            f"Exedra {__version__}",
             f"Fecha: {datetime.now().isoformat(timespec='seconds')}",
             f"Sistema: {platform.platform()}",
             f"Python: {sys.version.split()[0]}",
@@ -1602,7 +1602,7 @@ class MainWindow(QMainWindow):
         self.store.hide(game.id)
         self.store.save_library()
         self._refresh_all()
-        self.toast.show_message(f"«{game.title}» quitado de Umbral.")
+        self.toast.show_message(f"«{game.title}» quitado de Exedra.")
 
     def _open_in_shelf(self, game: Game) -> None:
         self._navigate("library")
@@ -1620,7 +1620,7 @@ class MainWindow(QMainWindow):
         reply = QMessageBox.question(
             self,
             "Eliminar juegos seleccionados",
-            f"¿Quitar {len(games)} juego(s) de tu biblioteca de Umbral?",
+            f"¿Quitar {len(games)} juego(s) de tu biblioteca de Exedra?",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1631,7 +1631,7 @@ class MainWindow(QMainWindow):
         self.home._selected_ids.clear()
         self.store.save_library()
         self._refresh_all()
-        self.toast.show_message(f"{len(games)} juego(s) quitado(s) de Umbral.")
+        self.toast.show_message(f"{len(games)} juego(s) quitado(s) de Exedra.")
 
     def _save_and_refresh(self) -> None:
         self.store.save_library()
@@ -1694,7 +1694,7 @@ class MainWindow(QMainWindow):
         )
         folder_action = menu.addAction("Abrir carpeta")
         menu.addSeparator()
-        remove_action = menu.addAction("Quitar de Umbral")
+        remove_action = menu.addAction("Quitar de Exedra")
 
         chosen = menu.exec(global_pos)
         if chosen is None:
@@ -1734,7 +1734,7 @@ class MainWindow(QMainWindow):
         elif chosen is remove_action:
             answer = QMessageBox.question(
                 self,
-                "Quitar de Umbral",
+                "Quitar de Exedra",
                 f"¿Quitar «{game.title}» de la biblioteca?\n\n"
                 "No se borra ningún archivo del juego.",
                 QMessageBox.Yes | QMessageBox.No,
@@ -2186,8 +2186,8 @@ class MainWindow(QMainWindow):
         target, _ = QFileDialog.getSaveFileName(
             self,
             "Exportar biblioteca",
-            str(Path(folder) / "umbral-biblioteca.json"),
-            "Biblioteca de Umbral (*.json)",
+            str(Path(folder) / "exedra-biblioteca.json"),
+            "Biblioteca de Exedra (*.json)",
         )
         if not target:
             return
@@ -2206,7 +2206,7 @@ class MainWindow(QMainWindow):
             self,
             "Importar biblioteca",
             folder,
-            "Biblioteca de Umbral (*.json)",
+            "Biblioteca de Exedra (*.json)",
         )
         if not source:
             return
@@ -2271,7 +2271,7 @@ class MainWindow(QMainWindow):
         self.store.settings.pop("update_dismissed_version", None)
         self.store.save_settings()
         if manual:
-            message = f"Umbral {__version__} está al día."
+            message = f"Exedra {__version__} está al día."
             self.toast.show_message(message)
 
     def _on_update_failed(self, message: str, manual: bool) -> None:
@@ -2297,7 +2297,7 @@ class MainWindow(QMainWindow):
             self._check_updates(manual=True)
             return
         if not getattr(sys, "frozen", False):
-            binary_label = "Umbral.exe" if os.name == "nt" else "el ejecutable compilado de Umbral"
+            binary_label = "Exedra.exe" if os.name == "nt" else "el ejecutable compilado de Exedra"
             message = (
                 f"La actualización automática solo funciona desde {binary_label} "
                 "(ahora mismo estás ejecutando main.py con Python)."
@@ -2323,7 +2323,7 @@ class MainWindow(QMainWindow):
         if not self.update_banner.isVisible():
             self.update_banner.show_update(info.version, getattr(info, "notes", ""))
         self.update_banner.show_progress(0, 0)
-        self.toast.show_message(f"Actualización solicitada · descargando Umbral {info.version}…", 4000)
+        self.toast.show_message(f"Actualización solicitada · descargando Exedra {info.version}…", 4000)
         app = QApplication.instance()
         if app is not None:
             app.processEvents()
@@ -2387,7 +2387,7 @@ class MainWindow(QMainWindow):
     def _show_error(self, title: str, details: str, game: Optional[Game] = None) -> None:
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
-        box.setWindowTitle("Umbral")
+        box.setWindowTitle("Exedra")
         box.setText(title)
         first_line = details.splitlines()[0] if details else "Revisa la configuración del juego."
         box.setInformativeText(first_line)
@@ -2450,7 +2450,7 @@ class MainWindow(QMainWindow):
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
             ("nav:stats", "Ir a Estadísticas"),
-            ("act:wrapped", "Abrir Tu Año en Umbral ✨"),
+            ("act:wrapped", "Abrir Tu Año en Exedra ✨"),
             ("nav:health", "Ir a Salud de biblioteca"),
             ("nav:settings", "Ir a Ajustes"),
             ("act:rescan", "Escanear juegos y emuladores"),
@@ -2487,7 +2487,7 @@ class MainWindow(QMainWindow):
             self.showNormal()
             self.raise_()
             self.activateWindow()
-        self.toast.show_message("Modo Pánico: Umbral restaurado al primer plano.")
+        self.toast.show_message("Modo Pánico: Exedra restaurado al primer plano.")
 
     def _sync_achievements_now(self) -> None:
         ra_user = str(self.store.settings.get("ra_user", "")).strip()
@@ -2848,9 +2848,9 @@ class MainWindow(QMainWindow):
             ("act:fullscreen", "Alternar modo Consola / TV (F11)"),
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
-            ("nav:stats", "Ir a Estadísticas / Tu Año en Umbral"),
+            ("nav:stats", "Ir a Estadísticas / Tu Año en Exedra"),
             ("nav:settings", "Ir a Ajustes"),
-            ("gp:quit", "Cerrar Umbral"),
+            ("gp:quit", "Cerrar Exedra"),
         ]
         dlg = CommandPaletteDialog([], actions, parent=self)
         dlg.setWindowTitle("Menú rápido de consola")

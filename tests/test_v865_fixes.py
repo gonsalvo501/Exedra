@@ -184,7 +184,7 @@ def test_data_dir_defaults_to_downloads_umbral(monkeypatch, tmp_path: Path) -> N
     monkeypatch.setattr(paths_mod, "_legacy_data_dir", lambda: tmp_path / "AppData" / "Umbral")
     monkeypatch.setattr(paths_mod, "_MIGRATED", False)
     result = paths_mod.data_dir()
-    assert result == tmp_path / "Downloads" / "Umbral"
+    assert result == tmp_path / "Downloads" / "Exedra"
     assert result.is_dir()
 
 

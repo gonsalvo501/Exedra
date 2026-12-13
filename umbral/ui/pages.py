@@ -204,7 +204,7 @@ class HomePage(QWidget):
         self.view_3d_button.setToolTip("Abrir este juego en la Estantería 3D")
         self.view_3d_button.refresh_icon()
         summary_row.addWidget(self.view_3d_button)
-        self.wrapped_home_btn = QPushButton("Tu Año en Umbral ✨")
+        self.wrapped_home_btn = QPushButton("Tu Año en Exedra ✨")
         self.wrapped_home_btn.setObjectName("ghost")
         self.wrapped_home_btn.setCursor(Qt.PointingHandCursor)
         self.wrapped_home_btn.clicked.connect(self.open_wrapped_requested)
@@ -313,7 +313,7 @@ class HomePage(QWidget):
             else:
                 empty = EmptyState(
                     "Aún no hay juegos",
-                    "Umbral puede detectar tus emuladores y ports, o puedes añadir un juego a mano.",
+                    "Exedra puede detectar tus emuladores y ports, o puedes añadir un juego a mano.",
                     "Añadir juego",
                 )
                 empty.action.connect(self.add_requested)
@@ -1580,14 +1580,14 @@ class StatsPage(QWidget):
         most_body.addWidget(self.most_played_detail)
         self.body.addWidget(self.most_played_frame)
 
-        self.body.addWidget(SectionHeader("Tu Año en Umbral"))
+        self.body.addWidget(SectionHeader("Tu Año en Exedra"))
         self.wrapped_frame = QFrame()
         self.wrapped_frame.setObjectName("tile")
         w_lay = QVBoxLayout(self.wrapped_frame)
         w_lay.setContentsMargins(20, 18, 20, 18)
         w_lay.setSpacing(12)
         w_hdr = QHBoxLayout()
-        w_title = QLabel("Tu Año en Umbral · Resumen y Hábitos")
+        w_title = QLabel("Tu Año en Exedra · Resumen y Hábitos")
         w_title.setStyleSheet(f'font-family: "{heading_font}"; font-size: 16px; font-weight: 600;')
         w_hdr.addWidget(w_title)
         w_hdr.addStretch(1)
@@ -1698,8 +1698,8 @@ class StatsPage(QWidget):
     def _export_wrapped_png(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Guardar Umbral Wrapped",
-            str(Path.home() / "Downloads" / "Umbral_Wrapped.png"),
+            "Guardar Exedra Wrapped",
+            str(Path.home() / "Downloads" / "Exedra_Wrapped.png"),
             "Imagen PNG (*.png)",
         )
         if not path:
@@ -2209,7 +2209,7 @@ class SettingsPage(QWidget):
         self.launch_anim_check = launch_anim_check
         layout.addWidget(launch_anim_check)
 
-        fullscreen_check = QCheckBox("Iniciar Umbral en modo Consola / TV (pantalla completa)")
+        fullscreen_check = QCheckBox("Iniciar Exedra en modo Consola / TV (pantalla completa)")
         fullscreen_check.setChecked(bool(self.store.settings.get("start_fullscreen", False)))
         fullscreen_check.toggled.connect(self._toggle_start_fullscreen)
         self.fullscreen_check = fullscreen_check

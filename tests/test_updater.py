@@ -34,49 +34,49 @@ def test_info_from_payload_extracts_exe_and_sha() -> None:
         "html_url": "https://github.com/sanjurjogon-crypto/umbral/releases/tag/v8.22.0",
         "assets": [
             {
-                "name": "Umbral.exe",
+                "name": "Exedra.exe",
                 "size": 2048,
                 "digest": "sha256:" + "a" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral.exe",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra.exe",
             },
             {
-                "name": "Umbral.exe.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral.exe.sha256",
+                "name": "Exedra.exe.sha256",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra.exe.sha256",
             },
             {
-                "name": "Umbral-linux-x86_64",
+                "name": "Exedra-linux-x86_64",
                 "size": 4096,
                 "digest": "sha256:" + "b" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral-linux-x86_64",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-linux-x86_64",
             },
             {
-                "name": "Umbral-linux-x86_64.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral-linux-x86_64.sha256",
+                "name": "Exedra-linux-x86_64.sha256",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-linux-x86_64.sha256",
             },
             {
-                "name": "Umbral-macos-arm64.zip",
+                "name": "Exedra-macos-arm64.zip",
                 "size": 5120,
                 "digest": "sha256:" + "c" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral-macos-arm64.zip",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip",
             },
             {
-                "name": "Umbral-macos-arm64.zip.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Umbral-macos-arm64.zip.sha256",
+                "name": "Exedra-macos-arm64.zip.sha256",
+                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip.sha256",
             },
         ],
     }
-    win_info = _info_from_payload(payload, asset_name="Umbral.exe")
+    win_info = _info_from_payload(payload, asset_name="Exedra.exe")
     assert win_info is not None
     assert win_info.version == "8.22.0"
-    assert win_info.asset_name == "Umbral.exe"
+    assert win_info.asset_name == "Exedra.exe"
     assert win_info.digest == "sha256:" + "a" * 64
-    assert win_info.sha_url.endswith("Umbral.exe.sha256")
+    assert win_info.sha_url.endswith("Exedra.exe.sha256")
 
-    linux_info = _info_from_payload(payload, asset_name="Umbral-linux-x86_64")
+    linux_info = _info_from_payload(payload, asset_name="Exedra-linux-x86_64")
     assert linux_info is not None
-    assert linux_info.asset_name == "Umbral-linux-x86_64"
+    assert linux_info.asset_name == "Exedra-linux-x86_64"
     assert linux_info.digest == "sha256:" + "b" * 64
-    assert linux_info.sha_url.endswith("Umbral-linux-x86_64.sha256")
+    assert linux_info.sha_url.endswith("Exedra-linux-x86_64.sha256")
 
     default_info = _info_from_payload(payload)
     assert default_info is not None
@@ -249,7 +249,7 @@ def test_posix_replacement_script_and_elf_download(monkeypatch, tmp_path: Path) 
         published_at="",
     )
     out = download_update(info)
-    assert out.name == "Umbral-8.27.0-linux"
+    assert out.name == "Exedra-8.27.0-linux"
     assert out.read_bytes() == elf_payload
 
 

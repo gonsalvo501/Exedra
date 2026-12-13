@@ -103,6 +103,7 @@ EXCLUDED_EXE_NAMES = {
     "lime3ds.exe",
     "citra.exe",
     "hookshot.exe",
+    "exedra.exe",
     "umbral.exe",
     "unins000.exe",
     "unins001.exe",
@@ -179,6 +180,8 @@ EXCLUDED_EXE_NAMES = {
     "lime3ds",
     "citra",
     "hookshot",
+    "exedra",
+    "exedra-linux-x86_64",
     "umbral",
     "umbral-linux-x86_64",
 }

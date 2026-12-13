@@ -24,10 +24,10 @@ from .paths import cache_root, data_dir
 REPO = "sanjurjogon-crypto/umbral"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases"
-WINDOWS_ASSET_NAME = "Umbral.exe"
-LINUX_ASSET_NAME = "Umbral-linux-x86_64"
-MACOS_ASSET_NAME = "Umbral-macos-arm64.zip"
-USER_AGENT = f"Umbral/{__version__}"
+WINDOWS_ASSET_NAME = "Exedra.exe"
+LINUX_ASSET_NAME = "Exedra-linux-x86_64"
+MACOS_ASSET_NAME = "Exedra-macos-arm64.zip"
+USER_AGENT = f"Exedra/{__version__}"
 
 
 def expected_asset_name(platform_name: Optional[str] = None) -> str:
@@ -366,8 +366,8 @@ def download_update(
         suffix = ".zip"
     else:
         suffix = "-linux"
-    target = update_dir() / f"Umbral-{slug_version(info.version)}{suffix}"
-    for old in update_dir().glob(f"Umbral-*{suffix}"):
+    target = update_dir() / f"Exedra-{slug_version(info.version)}{suffix}"
+    for old in update_dir().glob(f"Exedra-*{suffix}"):
         if old != target:
             old.unlink(missing_ok=True)
     digest = _download_bytes(
@@ -537,7 +537,7 @@ try {{
         $waited++
     }}
     if (Target-Processes-Running) {{
-        throw "Umbral sigue abierto; no se reemplaza el ejecutable."
+        throw "Exedra sigue abierto; no se reemplaza el ejecutable."
     }}
     Start-Sleep -Milliseconds 250
     Unblock-File -LiteralPath $new -ErrorAction SilentlyContinue
@@ -665,10 +665,10 @@ open -n "$APP" --args --relaunch >/dev/null 2>&1 || true
 
 def apply_update(new_exe: Path) -> None:
     if not getattr(sys, "frozen", False):
-        raise UpdateError("La actualización automática solo funciona desde el ejecutable de Umbral.")
+        raise UpdateError("La actualización automática solo funciona desde el ejecutable de Exedra.")
     target = Path(sys.executable).resolve()
     if os.name == "nt" and target.suffix.lower() != ".exe":
-        raise UpdateError("No se pudo localizar el ejecutable de Umbral.")
+        raise UpdateError("No se pudo localizar el ejecutable de Exedra.")
     if not new_exe.is_file():
         raise UpdateError("La actualización descargada ya no está disponible.")
     probe = target.with_name(".umbral-write-test")

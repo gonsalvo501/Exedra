@@ -369,7 +369,7 @@ class Store:
     def export_library(self, destination: Path) -> Path:
         payload = {
             "version": 1,
-            "app": "Umbral",
+            "app": "Exedra",
             "exported_at": now_iso(),
             "games": [game.to_dict() for game in self.games],
             "settings": dict(self.settings),
@@ -441,7 +441,7 @@ class Store:
         with path.open("r", encoding="utf-8") as handle:
             raw = json.load(handle)
         if not isinstance(raw, dict) or not isinstance(raw.get("games"), list):
-            raise ValueError("El archivo no es una copia válida de Umbral.")
+            raise ValueError("El archivo no es una copia válida de Exedra.")
 
         added = 0
         updated = 0
@@ -969,7 +969,7 @@ class Store:
         elif ranked and ranked[0][1] > total_seconds * 0.5:
             archetype = "Fiel Devoto"
         else:
-            archetype = "Explorador del Umbral"
+            archetype = "Explorador de Exedra"
 
         short_games = [g for g in all_games if float(getattr(g, "hltb_main_hours", 0.0) or 0.0) > 0]
         if short_games and total_seconds > 0:

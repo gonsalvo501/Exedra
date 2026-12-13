@@ -53,7 +53,7 @@ def test_annual_summary_dialog_slides_and_navigation(tmp_path, monkeypatch):
         Game(id="g1", title="Zelda OoT", system="Ports", system_key="ports", playtime_seconds=3600, sessions=1)
     ]
     dlg = AnnualSummaryDialog(store)
-    assert dlg.windowTitle() == "Tu Año en Umbral"
+    assert dlg.windowTitle() == "Tu Año en Exedra"
     assert dlg.stack.count() == 7
     assert dlg._slide_index == 0
     dlg.go(1)

@@ -1027,7 +1027,7 @@ class UpdateBanner(QFrame):
                 QPixmap(str(icon_path)).scaled(22, 22, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             )
             header.addWidget(badge)
-        self.eyebrow = QLabel("ACTUALIZACIÓN DE UMBRAL")
+        self.eyebrow = QLabel("ACTUALIZACIÓN DE EXEDRA")
         self.eyebrow.setObjectName("bannerEyebrow")
         header.addWidget(self.eyebrow)
         header.addStretch(1)
@@ -1043,7 +1043,7 @@ class UpdateBanner(QFrame):
         self.line1.setWordWrap(True)
         body.addWidget(self.line1)
 
-        self.line2 = QLabel("- Hay una nueva actualización de Umbral disponible")
+        self.line2 = QLabel("- Hay una nueva actualización de Exedra disponible")
         self.line2.setObjectName("bannerText")
         self.line2.setWordWrap(True)
         body.addWidget(self.line2)
@@ -1115,10 +1115,10 @@ class UpdateBanner(QFrame):
 
     def show_update(self, version: str, notes: str = "") -> None:
         self._version = version
-        self.eyebrow.setText("ACTUALIZACIÓN DE UMBRAL")
+        self.eyebrow.setText("ACTUALIZACIÓN DE EXEDRA")
         self.title.setText("¡Estás de suerte! Ya que:")
         self.line1.setText("- Gonzalo es el puto amo")
-        self.line2.setText("- Hay una nueva actualización de Umbral disponible")
+        self.line2.setText("- Hay una nueva actualización de Exedra disponible")
         self.line1.show()
         self.line2.show()
         if version:
@@ -1142,10 +1142,10 @@ class UpdateBanner(QFrame):
         self.line2.hide()
         if total > 0:
             percent = min(100, int(done * 100 / total))
-            self.title.setText(f"Descargando Umbral {self._version}…")
+            self.title.setText(f"Descargando Exedra {self._version}…")
             self.action.setText(f"Descargando… {percent} %")
         elif done > 0:
-            self.title.setText(f"Descargando Umbral {self._version}…")
+            self.title.setText(f"Descargando Exedra {self._version}…")
             self.action.setText("Descargando…")
         else:
             self.title.setText(f"Iniciando actualización a {self._version}…")
@@ -1165,8 +1165,8 @@ class UpdateBanner(QFrame):
         self.eyebrow.setText("APLICANDO ACTUALIZACIÓN")
         self.line1.hide()
         self.line2.hide()
-        self.title.setText(f"Instalando Umbral {self._version}…")
-        self.detail.setText("Descarga completada · cerrando Umbral para actualizar y reiniciar…")
+        self.title.setText(f"Instalando Exedra {self._version}…")
+        self.detail.setText("Descarga completada · cerrando Exedra para actualizar y reiniciar…")
         self.detail.show()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
@@ -1644,7 +1644,7 @@ class StartupOverlay(QWidget):
         bg_pix = self._ensure_bg_cache(self.width(), self.height(), style)
         painter.drawPixmap(0, 0, bg_pix)
 
-        # Typography measurement for "UMBRAL" (cached per heading font)
+        # Typography measurement for "EXEDRA" (cached per heading font)
         font_name = style.heading_font or "Cinzel"
         if self._title_font is None or self._font_cache_key != font_name:
             tf = QFont(font_name)
@@ -1652,7 +1652,7 @@ class StartupOverlay(QWidget):
             tf.setWeight(QFont.DemiBold)
             tf.setLetterSpacing(QFont.AbsoluteSpacing, 12.0)
             self._title_font = tf
-            self._text_w = float(QFontMetrics(tf).horizontalAdvance("UMBRAL"))
+            self._text_w = float(QFontMetrics(tf).horizontalAdvance("EXEDRA"))
             sf = QFont(font_name)
             sf.setPixelSize(16)
             sf.setLetterSpacing(QFont.AbsoluteSpacing, 5.5)
@@ -1660,19 +1660,19 @@ class StartupOverlay(QWidget):
             self._font_cache_key = font_name
         title_font = self._title_font
         sub_font = self._sub_font
-        text = "UMBRAL"
+        text = "EXEDRA"
         text_w = self._text_w
 
-        # Sharper, larger outer diamond geometry (acute mitered tips)
-        half_w = 42.0
-        half_h = 84.0
+        # Gem / Octagon geometry matching the new Exedra icon
+        oct_r = 68.0
+        flat = oct_r * 0.42
         spread = text_w * 0.5 + 48.0
 
-        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close brackets
+        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close octagon halves
         close_p = 0.0 if t <= 250.0 else self._ease_in_out_cubic((t - 250.0) / 650.0)
         offset = spread * (1.0 - close_p)
 
-        # Draw "UMBRAL" clipped strictly between the two closing half-diamond inner edges
+        # Draw "EXEDRA" clipped strictly between the two closing half-octagon inner edges
         clip_half = max(0.0, offset)
         if clip_half > 1.0:
             painter.save()
@@ -1683,33 +1683,83 @@ class StartupOverlay(QWidget):
             painter.drawText(QRectF(cx - text_w, cy - 52.0, text_w * 2.0, 104.0), Qt.AlignCenter, text)
             painter.restore()
 
-        # Draw sharp left (<) and right (>) half-diamond brackets; when joined, draw a single closed diamond
+        # Draw left & right half-octagons; when joined, reveal inner gem & pulse
         painter.setBrush(Qt.NoBrush)
         if offset <= 0.6:
-            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
-            pen.setMiterLimit(4.0)
+            pulse_t = max(0.0, min(1.0, (t - 900.0) / 450.0))
+            pulse_wave = math.sin(pulse_t * math.pi)
+            sc = 1.0 + 0.09 * pulse_wave
+
+            painter.save()
+            painter.translate(cx, cy)
+            painter.scale(sc, sc)
+            painter.translate(-cx, -cy)
+
+            # Inner glowing octagon aura + central diamond gem
+            inner_r = oct_r * 0.48
+            inner_flat = inner_r * 0.42
+            inner_oct = QPainterPath()
+            inner_oct.moveTo(cx - inner_flat, cy - inner_r)
+            inner_oct.lineTo(cx + inner_flat, cy - inner_r)
+            inner_oct.lineTo(cx + inner_r, cy - inner_flat)
+            inner_oct.lineTo(cx + inner_r, cy + inner_flat)
+            inner_oct.lineTo(cx + inner_flat, cy + inner_r)
+            inner_oct.lineTo(cx - inner_flat, cy + inner_r)
+            inner_oct.lineTo(cx - inner_r, cy + inner_flat)
+            inner_oct.lineTo(cx - inner_r, cy - inner_flat)
+            inner_oct.closeSubpath()
+            aura_col = QColor(accent)
+            aura_col.setAlpha(int(65 + 75 * pulse_wave))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(aura_col)
+            painter.drawPath(inner_oct)
+
+            gem_w = oct_r * 0.28
+            gem_h = oct_r * 0.50
+            gem_path = QPainterPath()
+            gem_path.moveTo(cx, cy - gem_h)
+            gem_path.lineTo(cx + gem_w, cy)
+            gem_path.lineTo(cx, cy + gem_h)
+            gem_path.lineTo(cx - gem_w, cy)
+            gem_path.closeSubpath()
+            painter.setBrush(accent)
+            painter.drawPath(gem_path)
+
+            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
             painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
             closed = QPainterPath()
-            closed.moveTo(cx, cy - half_h)
-            closed.lineTo(cx + half_w, cy)
-            closed.lineTo(cx, cy + half_h)
-            closed.lineTo(cx - half_w, cy)
+            closed.moveTo(cx - flat, cy - oct_r)
+            closed.lineTo(cx + flat, cy - oct_r)
+            closed.lineTo(cx + oct_r, cy - flat)
+            closed.lineTo(cx + oct_r, cy + flat)
+            closed.lineTo(cx + flat, cy + oct_r)
+            closed.lineTo(cx - flat, cy + oct_r)
+            closed.lineTo(cx - oct_r, cy + flat)
+            closed.lineTo(cx - oct_r, cy - flat)
             closed.closeSubpath()
             painter.drawPath(closed)
+            painter.restore()
         else:
-            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
+            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
             painter.setPen(pen)
 
             left_path = QPainterPath()
-            left_path.moveTo(cx - offset, cy - half_h)
-            left_path.lineTo(cx - offset - half_w, cy)
-            left_path.lineTo(cx - offset, cy + half_h)
+            left_path.moveTo(cx - offset, cy - oct_r)
+            left_path.lineTo(cx - offset - flat, cy - oct_r)
+            left_path.lineTo(cx - offset - oct_r, cy - flat)
+            left_path.lineTo(cx - offset - oct_r, cy + flat)
+            left_path.lineTo(cx - offset - flat, cy + oct_r)
+            left_path.lineTo(cx - offset, cy + oct_r)
             painter.drawPath(left_path)
 
             right_path = QPainterPath()
-            right_path.moveTo(cx + offset, cy - half_h)
-            right_path.lineTo(cx + offset + half_w, cy)
-            right_path.lineTo(cx + offset, cy + half_h)
+            right_path.moveTo(cx + offset, cy - oct_r)
+            right_path.lineTo(cx + offset + flat, cy - oct_r)
+            right_path.lineTo(cx + offset + oct_r, cy - flat)
+            right_path.lineTo(cx + offset + oct_r, cy + flat)
+            right_path.lineTo(cx + offset + flat, cy + oct_r)
+            right_path.lineTo(cx + offset, cy + oct_r)
             painter.drawPath(right_path)
 
         # Signature "Gonzalo Sanjurjo" in the bottom-right corner

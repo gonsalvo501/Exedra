@@ -224,7 +224,7 @@ class GameDetailDialog(QDialog):
             manual_btn.setCursor(Qt.PointingHandCursor)
             self._fit_button(manual_btn)
             manual_btn.clicked.connect(self._open_manual)
-        remove = QPushButton("Quitar de Umbral")
+        remove = QPushButton("Quitar de Exedra")
         remove.setObjectName("ghost")
         remove.setCursor(Qt.PointingHandCursor)
         self._fit_button(remove)
@@ -328,7 +328,7 @@ class GameDetailDialog(QDialog):
     def _remove(self) -> None:
         answer = QMessageBox.question(
             self,
-            "Quitar de Umbral",
+            "Quitar de Exedra",
             f"¿Quitar «{self.game.title}» de la biblioteca?\n\n"
             "No se borra ningún archivo del juego.",
             QMessageBox.Yes | QMessageBox.No,
@@ -1155,13 +1155,13 @@ class CustomEmulatorDialog(QDialog):
         name = self.name_edit.text().strip()
         executable = self.exe_edit.text().strip()
         if not name:
-            QMessageBox.warning(self, "Umbral", "Pon un nombre al emulador.")
+            QMessageBox.warning(self, "Exedra", "Pon un nombre al emulador.")
             return
         if not executable:
-            QMessageBox.warning(self, "Umbral", "Indica el ejecutable del emulador.")
+            QMessageBox.warning(self, "Exedra", "Indica el ejecutable del emulador.")
             return
         if not Path(executable).is_file():
-            QMessageBox.warning(self, "Umbral", f"No existe el ejecutable:\n{executable}")
+            QMessageBox.warning(self, "Exedra", f"No existe el ejecutable:\n{executable}")
             return
         raw = self.ext_edit.text().replace(",", " ")
         extensions = [part.strip().lower() for part in raw.split() if part.strip()]

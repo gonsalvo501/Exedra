@@ -128,7 +128,7 @@ class AnnualSummaryDialog(QDialog):
         self._intro_value_lbl: Optional[QLabel] = None
         self._stats: dict = {}
 
-        self.setWindowTitle("Tu Año en Umbral")
+        self.setWindowTitle("Tu Año en Exedra")
         self.setModal(True)
         self.resize(520, 760)
 
@@ -186,7 +186,7 @@ class AnnualSummaryDialog(QDialog):
         story_lay.addLayout(bars_row)
 
         hdr = QHBoxLayout()
-        self.hdr_title = QLabel(f"TU AÑO EN UMBRAL · {self._current_year}")
+        self.hdr_title = QLabel(f"TU AÑO EN EXEDRA · {self._current_year}")
         self.hdr_title.setStyleSheet(f"color: {s.muted}; font-size: 11px; font-weight: 800; letter-spacing: 1.2px;")
         self.hdr_idx = QLabel("1 / 7")
         self.hdr_idx.setStyleSheet(
@@ -236,7 +236,7 @@ class AnnualSummaryDialog(QDialog):
         year = self.period_combo.currentData()
         self._stats = self.store.year_stats(year=year)
         label = str(year) if year is not None else "HISTÓRICO"
-        self.hdr_title.setText(f"TU AÑO EN UMBRAL · {label}")
+        self.hdr_title.setText(f"TU AÑO EN EXEDRA · {label}")
         if year is not None and self._stats.get("using_library_fallback"):
             self.fallback_note.setText(
                 "Nota: algunos juegos (como Steam) no tienen sesiones fechadas; se usan los totales exactos registrados."
@@ -386,7 +386,7 @@ class AnnualSummaryDialog(QDialog):
         w, lay = self._slide_container()
         lay.addStretch(1)
         lay.addWidget(self._kicker("Tu Personalidad Gamer"))
-        lay.addWidget(self._headline(self._stats.get("archetype", "Explorador del Umbral"), 34))
+        lay.addWidget(self._headline(self._stats.get("archetype", "Explorador de Exedra"), 34))
         genres: dict[str, int] = self._stats.get("genres") or {}
         if genres:
             top_genres = ", ".join(g for g, _ in sorted(genres.items(), key=lambda kv: kv[1], reverse=True)[:3])
@@ -440,7 +440,7 @@ class AnnualSummaryDialog(QDialog):
             ("Tiempo total", f"{format_seconds(int(self._stats.get('total_seconds', 0)))} ({self._stats.get('total_minutes', 0)} min)"),
             ("Juego #1", f"{top_name} ({top_min})"),
             ("Sistema Rey", top_sys),
-            ("Arquetipo", self._stats.get("archetype", "Explorador del Umbral")),
+            ("Arquetipo", self._stats.get("archetype", "Explorador de Exedra")),
             ("Mes rey / Racha", f"{self._stats.get('best_month', '—')} · {self._stats.get('streak_days', 0)} días"),
             ("Completados", str(self._stats.get("finished_count", 0))),
         ]
@@ -513,8 +513,8 @@ class AnnualSummaryDialog(QDialog):
         self._paused = True
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Guardar Tu Año en Umbral",
-            str(Path.home() / "Downloads" / "Tu_Ano_en_Umbral.png"),
+            "Guardar Tu Año en Exedra",
+            str(Path.home() / "Downloads" / "Tu_Ano_en_Exedra.png"),
             "Imagen PNG (*.png)",
         )
         if path:

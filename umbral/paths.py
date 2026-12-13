@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path, PureWindowsPath
 
-APP_NAME = "Umbral"
+APP_NAME = "Exedra"
 _MIGRATED = False
 
 
@@ -58,31 +58,35 @@ def _migrate_legacy_data(target: Path) -> None:
         return
     _MIGRATED = True
     try:
-        legacy = _legacy_data_dir()
-        if legacy == target or not legacy.is_dir():
-            return
-        for name in (
-            "library.json",
-            "settings.json",
-            "synopses.json",
-            "cover_cache.json",
-            "downloads_seen.json",
-        ):
-            src = legacy / name
-            dst = target / name
-            if src.is_file() and not dst.exists():
-                shutil.copy2(src, dst)
-        for folder in ("covers", "backdrops", "logs"):
-            src_dir = legacy / folder
-            dst_dir = target / folder
-            if src_dir.is_dir():
-                dst_dir.mkdir(parents=True, exist_ok=True)
-                for src_file in src_dir.rglob("*"):
-                    if src_file.is_file():
-                        dst_file = dst_dir / src_file.relative_to(src_dir)
-                        if not dst_file.exists():
-                            dst_file.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(src_file, dst_file)
+        candidates = [downloads_dir() / "Umbral", _legacy_data_dir()]
+        appdata = os.environ.get("APPDATA", "").strip()
+        if appdata:
+            candidates.append(Path(appdata) / "Umbral")
+        for legacy in candidates:
+            if legacy == target or not legacy.is_dir():
+                continue
+            for name in (
+                "library.json",
+                "settings.json",
+                "synopses.json",
+                "cover_cache.json",
+                "downloads_seen.json",
+            ):
+                src = legacy / name
+                dst = target / name
+                if src.is_file() and not dst.exists():
+                    shutil.copy2(src, dst)
+            for folder in ("covers", "backdrops", "logs"):
+                src_dir = legacy / folder
+                dst_dir = target / folder
+                if src_dir.is_dir():
+                    dst_dir.mkdir(parents=True, exist_ok=True)
+                    for src_file in src_dir.rglob("*"):
+                        if src_file.is_file():
+                            dst_file = dst_dir / src_file.relative_to(src_dir)
+                            if not dst_file.exists():
+                                dst_file.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copy2(src_file, dst_file)
     except OSError:
         pass
 
