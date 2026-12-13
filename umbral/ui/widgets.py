@@ -1663,16 +1663,16 @@ class StartupOverlay(QWidget):
         text = "EXEDRA"
         text_w = self._text_w
 
-        # Sharper, larger outer diamond geometry (acute mitered tips)
-        half_w = 42.0
-        half_h = 84.0
+        # Gem / Octagon geometry matching the new Exedra icon
+        oct_r = 68.0
+        flat = oct_r * 0.42
         spread = text_w * 0.5 + 48.0
 
-        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close brackets
+        # Phase 1: 0..250ms brief hold; Phase 2: 250..900ms close octagon halves
         close_p = 0.0 if t <= 250.0 else self._ease_in_out_cubic((t - 250.0) / 650.0)
         offset = spread * (1.0 - close_p)
 
-        # Draw "EXEDRA" clipped strictly between the two closing half-diamond inner edges
+        # Draw "EXEDRA" clipped strictly between the two closing half-octagon inner edges
         clip_half = max(0.0, offset)
         if clip_half > 1.0:
             painter.save()
@@ -1683,33 +1683,83 @@ class StartupOverlay(QWidget):
             painter.drawText(QRectF(cx - text_w, cy - 52.0, text_w * 2.0, 104.0), Qt.AlignCenter, text)
             painter.restore()
 
-        # Draw sharp left (<) and right (>) half-diamond brackets; when joined, draw a single closed diamond
+        # Draw left & right half-octagons; when joined, reveal inner gem & pulse
         painter.setBrush(Qt.NoBrush)
         if offset <= 0.6:
-            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
-            pen.setMiterLimit(4.0)
+            pulse_t = max(0.0, min(1.0, (t - 900.0) / 450.0))
+            pulse_wave = math.sin(pulse_t * math.pi)
+            sc = 1.0 + 0.09 * pulse_wave
+
+            painter.save()
+            painter.translate(cx, cy)
+            painter.scale(sc, sc)
+            painter.translate(-cx, -cy)
+
+            # Inner glowing octagon aura + central diamond gem
+            inner_r = oct_r * 0.48
+            inner_flat = inner_r * 0.42
+            inner_oct = QPainterPath()
+            inner_oct.moveTo(cx - inner_flat, cy - inner_r)
+            inner_oct.lineTo(cx + inner_flat, cy - inner_r)
+            inner_oct.lineTo(cx + inner_r, cy - inner_flat)
+            inner_oct.lineTo(cx + inner_r, cy + inner_flat)
+            inner_oct.lineTo(cx + inner_flat, cy + inner_r)
+            inner_oct.lineTo(cx - inner_flat, cy + inner_r)
+            inner_oct.lineTo(cx - inner_r, cy + inner_flat)
+            inner_oct.lineTo(cx - inner_r, cy - inner_flat)
+            inner_oct.closeSubpath()
+            aura_col = QColor(accent)
+            aura_col.setAlpha(int(65 + 75 * pulse_wave))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(aura_col)
+            painter.drawPath(inner_oct)
+
+            gem_w = oct_r * 0.28
+            gem_h = oct_r * 0.50
+            gem_path = QPainterPath()
+            gem_path.moveTo(cx, cy - gem_h)
+            gem_path.lineTo(cx + gem_w, cy)
+            gem_path.lineTo(cx, cy + gem_h)
+            gem_path.lineTo(cx - gem_w, cy)
+            gem_path.closeSubpath()
+            painter.setBrush(accent)
+            painter.drawPath(gem_path)
+
+            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
             painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
             closed = QPainterPath()
-            closed.moveTo(cx, cy - half_h)
-            closed.lineTo(cx + half_w, cy)
-            closed.lineTo(cx, cy + half_h)
-            closed.lineTo(cx - half_w, cy)
+            closed.moveTo(cx - flat, cy - oct_r)
+            closed.lineTo(cx + flat, cy - oct_r)
+            closed.lineTo(cx + oct_r, cy - flat)
+            closed.lineTo(cx + oct_r, cy + flat)
+            closed.lineTo(cx + flat, cy + oct_r)
+            closed.lineTo(cx - flat, cy + oct_r)
+            closed.lineTo(cx - oct_r, cy + flat)
+            closed.lineTo(cx - oct_r, cy - flat)
             closed.closeSubpath()
             painter.drawPath(closed)
+            painter.restore()
         else:
-            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.MiterJoin)
+            pen = QPen(accent, 4.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
             painter.setPen(pen)
 
             left_path = QPainterPath()
-            left_path.moveTo(cx - offset, cy - half_h)
-            left_path.lineTo(cx - offset - half_w, cy)
-            left_path.lineTo(cx - offset, cy + half_h)
+            left_path.moveTo(cx - offset, cy - oct_r)
+            left_path.lineTo(cx - offset - flat, cy - oct_r)
+            left_path.lineTo(cx - offset - oct_r, cy - flat)
+            left_path.lineTo(cx - offset - oct_r, cy + flat)
+            left_path.lineTo(cx - offset - flat, cy + oct_r)
+            left_path.lineTo(cx - offset, cy + oct_r)
             painter.drawPath(left_path)
 
             right_path = QPainterPath()
-            right_path.moveTo(cx + offset, cy - half_h)
-            right_path.lineTo(cx + offset + half_w, cy)
-            right_path.lineTo(cx + offset, cy + half_h)
+            right_path.moveTo(cx + offset, cy - oct_r)
+            right_path.lineTo(cx + offset + flat, cy - oct_r)
+            right_path.lineTo(cx + offset + oct_r, cy - flat)
+            right_path.lineTo(cx + offset + oct_r, cy + flat)
+            right_path.lineTo(cx + offset + flat, cy + oct_r)
+            right_path.lineTo(cx + offset, cy + oct_r)
             painter.drawPath(right_path)
 
         # Signature "Gonzalo Sanjurjo" in the bottom-right corner
@@ -1722,32 +1772,6 @@ class StartupOverlay(QWidget):
             Qt.AlignRight | Qt.AlignBottom,
             "Gonzalo Sanjurjo",
         )
-
-        # Phase 3: 850..1350ms classic inner golden diamond appears & glows with pulse
-        if t > 850.0:
-            glow_p = self._ease_in_out_cubic((t - 850.0) / 480.0)
-            bloom_r = 34.0 + 68.0 * glow_p
-            bloom = QRadialGradient(cx, cy, bloom_r)
-            bloom_alpha = int(175 * glow_p * (1.15 - 0.35 * glow_p))
-            bloom.setColorAt(0.0, QColor(accent_2.red(), accent_2.green(), accent_2.blue(), min(255, bloom_alpha)))
-            bloom.setColorAt(0.45, QColor(accent.red(), accent.green(), accent.blue(), int(bloom_alpha * 0.55)))
-            bloom.setColorAt(1.0, QColor(0, 0, 0, 0))
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(bloom))
-            painter.drawEllipse(QPointF(cx, cy), bloom_r, bloom_r)
-
-            in_w = 16.5 * (0.65 + 0.35 * glow_p)
-            in_h = 38.0 * (0.65 + 0.35 * glow_p)
-            inner_diamond = QPainterPath()
-            inner_diamond.moveTo(cx, cy - in_h)
-            inner_diamond.lineTo(cx + in_w, cy)
-            inner_diamond.lineTo(cx, cy + in_h)
-            inner_diamond.lineTo(cx - in_w, cy)
-            inner_diamond.closeSubpath()
-            fill = QColor(accent)
-            fill.setAlpha(int(255 * glow_p))
-            painter.setBrush(fill)
-            painter.drawPath(inner_diamond)
 
         # Phase 3: 850..1350ms inner golden diamond appears & glows
         if t > 850.0:
