@@ -1927,6 +1927,12 @@ class ShelfCanvas(QWidget):
         cached = self._wood_tex_caches.get(mat)
         if cached is not None and not cached.isNull():
             return cached
+        tex_path = Path(__file__).resolve().parent.parent / "assets" / "textures" / f"shelf_{mat}.png"
+        if tex_path.is_file():
+            pix = QPixmap(str(tex_path))
+            if not pix.isNull():
+                self._wood_tex_caches[mat] = pix
+                return pix
         pal = self._shelf_palette()
         import random as _rnd
         w, h = 256, 64
@@ -1949,6 +1955,17 @@ class ShelfCanvas(QWidget):
         p.end()
         self._wood_tex_caches[mat] = pix
         return pix
+
+    def _wood_grain_vertical_pixmap(self) -> QPixmap:
+        mat = getattr(self, "_shelf_material", "walnut")
+        vkey = f"{mat}__v"
+        cached = self._wood_tex_caches.get(vkey)
+        if cached is not None and not cached.isNull():
+            return cached
+        base = self._wood_grain_pixmap()
+        vpix = base.transformed(QTransform().rotate(90.0))
+        self._wood_tex_caches[vkey] = vpix
+        return vpix
 
     def _paint_launching_overlay(
         self,
@@ -2013,10 +2030,10 @@ class ShelfCanvas(QWidget):
         if not self.items:
             return
         top_offset = max(86.0, float(self._inset_top + self._inset_header) + 6.0)
-        bottom_pad = (float(self._inset_bottom) + 6.0) if self._inset_bottom > 0 else 142.0
+        scroll_reserve = (float(self._inset_bottom) + 6.0) if self._inset_bottom > 0 else 132.0
         left_pad = float(self._inset_left)
         avail_w = max(300.0, float(self.width()) - left_pad)
-        view_h = max(180.0, float(self.height()) - top_offset - bottom_pad)
+        view_h = max(180.0, float(self.height()) - top_offset)
 
         frame_w = 22.0
         cornice_h = 22.0
@@ -2026,6 +2043,7 @@ class ShelfCanvas(QWidget):
         inner_wall_w = max(220.0, inner_wall_right - inner_wall_left)
         content_top = top_offset + cornice_h
         content_h = max(120.0, view_h - cornice_h - plinth_h)
+        visible_scroll_h = max(120.0, content_h - scroll_reserve)
         inner_pad_x = 18.0
         usable_row_w = max(180.0, inner_wall_w - inner_pad_x * 2.0)
 
@@ -2076,7 +2094,7 @@ class ShelfCanvas(QWidget):
             self._shelf_layout_cache_rows = shelf_rows
 
         total_h = len(shelf_rows) * row_h + 24.0
-        self._mode_max_scroll_y = max(0.0, total_h - content_h)
+        self._mode_max_scroll_y = max(0.0, total_h - visible_scroll_h)
         if self._mode_ensure_visible and self.index >= 0:
             self._mode_ensure_visible = False
             for r_idx, (_lbl, row_items) in enumerate(shelf_rows):
@@ -2084,8 +2102,8 @@ class ShelfCanvas(QWidget):
                     sel_y = r_idx * row_h
                     if sel_y < self._mode_scroll_target_y:
                         self._mode_scroll_target_y = float(sel_y)
-                    elif sel_y + row_h > self._mode_scroll_target_y + content_h:
-                        self._mode_scroll_target_y = min(self._mode_max_scroll_y, float(sel_y + row_h - content_h))
+                    elif sel_y + row_h > self._mode_scroll_target_y + visible_scroll_h:
+                        self._mode_scroll_target_y = min(self._mode_max_scroll_y, float(sel_y + row_h - visible_scroll_h))
                     self._mode_scroll_y = self._mode_scroll_target_y
                     break
         self._mode_scroll_target_y = max(0.0, min(self._mode_max_scroll_y, self._mode_scroll_target_y))
@@ -2093,17 +2111,22 @@ class ShelfCanvas(QWidget):
 
         pal = self._shelf_palette()
         wood_tex = self._wood_grain_pixmap()
+        wood_tex_v = self._wood_grain_vertical_pixmap()
         painter.save()
 
-        # Opaque cabinet interior with corner bevel depth
+        # Opaque cabinet interior with real wood texture & corner bevel depth
         interior_rect = QRectF(inner_wall_left, content_top, inner_wall_w, content_h)
+        painter.save()
+        painter.setClipRect(interior_rect)
+        painter.drawTiledPixmap(interior_rect, wood_tex)
         back_grad = QLinearGradient(interior_rect.left(), 0, interior_rect.right(), 0)
-        back_grad.setColorAt(0.0, QColor(pal["bg_dark"]))
-        back_grad.setColorAt(0.06, QColor(pal["bg_mid"]))
-        back_grad.setColorAt(0.50, QColor(pal["bg_mid"]))
-        back_grad.setColorAt(0.94, QColor(pal["bg_mid"]))
-        back_grad.setColorAt(1.0, QColor(pal["bg_dark"]))
+        back_grad.setColorAt(0.0, QColor(0, 0, 0, 175))
+        back_grad.setColorAt(0.08, QColor(0, 0, 0, 125))
+        back_grad.setColorAt(0.50, QColor(0, 0, 0, 105))
+        back_grad.setColorAt(0.92, QColor(0, 0, 0, 125))
+        back_grad.setColorAt(1.0, QColor(0, 0, 0, 175))
         painter.fillRect(interior_rect, back_grad)
+        painter.restore()
         painter.setPen(QPen(QColor(0, 0, 0, 145), 2.0))
         painter.drawLine(int(inner_wall_left + 1.0), int(content_top), int(inner_wall_left + 1.0), int(content_top + content_h))
         painter.drawLine(int(inner_wall_right - 1.0), int(content_top), int(inner_wall_right - 1.0), int(content_top + content_h))
@@ -2127,21 +2150,15 @@ class ShelfCanvas(QWidget):
             ao_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
             painter.fillRect(ao_rect, ao_grad)
 
-            # 3D perspective shelf top surface (seamless edge-to-edge)
-            top_surf = QPolygonF([
-                QPointF(inner_wall_left, shelf_bottom - 20.0),
-                QPointF(inner_wall_right, shelf_bottom - 20.0),
-                QPointF(inner_wall_right, shelf_bottom),
-                QPointF(inner_wall_left, shelf_bottom),
-            ])
+            # 3D perspective shelf top surface (textured wood + depth shading)
+            top_surf_rect = QRectF(inner_wall_left, shelf_bottom - 20.0, inner_wall_w, 20.0)
+            painter.drawTiledPixmap(top_surf_rect, wood_tex)
             top_grad = QLinearGradient(0, shelf_bottom - 20.0, 0, shelf_bottom)
-            top_grad.setColorAt(0.0, QColor(pal["surf_top"]))
-            top_grad.setColorAt(1.0, QColor(pal["surf_bot"]))
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(top_grad)
-            painter.drawPolygon(top_surf)
+            top_grad.setColorAt(0.0, QColor(0, 0, 0, 130))
+            top_grad.setColorAt(1.0, QColor(0, 0, 0, 22))
+            painter.fillRect(top_surf_rect, top_grad)
             # Subtle back-wall-to-shelf architectural seam
-            painter.setPen(QPen(QColor(0, 0, 0, 130), 1.2))
+            painter.setPen(QPen(QColor(0, 0, 0, 145), 1.4))
             painter.drawLine(int(inner_wall_left), int(shelf_bottom - 20.0), int(inner_wall_right), int(shelf_bottom - 20.0))
 
             # Front wooden shelf lip (seamless join to side uprights)
@@ -2183,8 +2200,8 @@ class ShelfCanvas(QWidget):
             for pos, slot_w, item_w, item_h in row_items:
                 item = self.items[pos]
                 cx = x_cursor + slot_w * 0.5
-                depth_shift = (1.0 - item.profile.depth_scale) * 3.5
-                by = shelf_bottom - item_h - 17.0 - depth_shift
+                depth_shift = (1.0 - item.profile.depth_scale) * 3.0
+                by = shelf_bottom - item_h - 8.0 - depth_shift
                 target = QRectF(cx - item_w * 0.5, by, item_w, item_h)
                 hit_rect = QRectF(x_cursor, by, slot_w, item_h + 14.0)
                 self._mode_rects[pos] = hit_rect
@@ -2252,7 +2269,7 @@ class ShelfCanvas(QWidget):
                 dr = QRectF(h_target.center().x() - out_w / 2.0, h_target.center().y() - out_h / 2.0, float(out_w), float(out_h))
                 painter.save()
                 pivot = QPointF(h_target.center().x(), h_target.bottom())
-                painter.translate(pivot.x() + 2.0 * pull_t, pivot.y() + 2.0 * pull_t)
+                painter.translate(pivot.x() + 1.5 * pull_t, pivot.y() + 1.0 * pull_t)
                 painter.rotate(-2.4 * pull_t)
                 painter.translate(-pivot.x(), -pivot.y())
                 painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
@@ -2260,12 +2277,12 @@ class ShelfCanvas(QWidget):
 
         painter.restore()  # end interior clip
 
-        # Side uprights, top cornice, and bottom plinth framing the bookcase
+        # Side uprights (vertical grain), top cornice, and bottom plinth framing the bookcase
         for side_rect in (
             QRectF(left_pad, top_offset, frame_w, view_h),
             QRectF(left_pad + avail_w - frame_w, top_offset, frame_w, view_h),
         ):
-            painter.drawTiledPixmap(side_rect, wood_tex)
+            painter.drawTiledPixmap(side_rect, wood_tex_v)
             painter.fillRect(side_rect, QColor(0, 0, 0, 28))
             painter.setPen(QPen(QColor(255, 228, 190, 42), 1.0))
             painter.drawLine(int(side_rect.left()), int(side_rect.top()), int(side_rect.left()), int(side_rect.bottom()))
