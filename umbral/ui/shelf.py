@@ -2218,7 +2218,7 @@ class ShelfCanvas(QWidget):
                     selected=False,
                     override_target=target,
                     override_ry=80.0,
-                    override_rx=0.0,
+                    override_rx=-5.0,
                 )
                 if gl_pix is not None and not gl_pix.isNull():
                     dr = QRectF(target.center().x() - out_w / 2.0, target.center().y() - out_h / 2.0, float(out_w), float(out_h))
@@ -2227,7 +2227,7 @@ class ShelfCanvas(QWidget):
                         painter.save()
                         pivot = QPointF(target.center().x(), target.bottom())
                         painter.translate(pivot.x() - 4.0 * pull_t, pivot.y() + 2.0 * pull_t)
-                        painter.rotate(-2.4 * pull_t)
+                        painter.rotate(-3.6 * pull_t)
                         painter.translate(-pivot.x(), -pivot.y())
                         painter.drawPixmap(dr, gl_pix, QRectF(gl_pix.rect()))
                         painter.restore()
