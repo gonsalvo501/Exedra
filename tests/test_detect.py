@@ -84,3 +84,53 @@ def test_dolphin_detects_gamecube_and_wii_separately(monkeypatch, tmp_path: Path
     assert by_rom[str(gc_rom)].system == "GameCube"
     assert by_rom[str(wii_rom)].system_key == "wii"
     assert by_rom[str(wii_rom)].system == "Wii"
+
+
+def test_detect_works_with_arbitrary_custom_scan_folder_spaces_and_accents(monkeypatch, tmp_path: Path) -> None:
+    import umbral.detect as detect_mod
+
+    custom_root = tmp_path / "Mi Disco Externo" / "Juegos de Acción (Año 2026)"
+    emu_dir = custom_root / "Emuladores" / "mGBA"
+    rom_dir = custom_root / "ROMs" / "GBA"
+    pc_dir = custom_root / "IndieGame"
+    emu_dir.mkdir(parents=True)
+    rom_dir.mkdir(parents=True)
+    pc_dir.mkdir(parents=True)
+
+    emu = emu_dir / "mGBA.exe"
+    emu.write_bytes(b"MZ" + b"\x00" * 100)
+    rom = rom_dir / "Metroid Fusion.gba"
+    rom.write_bytes(b"\x00" * 128)
+
+    pc_exe = pc_dir / "IndieGame.exe"
+    pc_exe.write_bytes(b"MZ" + b"\x00" * 20_000_000)
+    (pc_dir / "UnityPlayer.dll").write_bytes(b"MZ")
+    (pc_dir / "IndieGame_Data").mkdir()
+    (pc_dir / "Data").mkdir()
+
+    monkeypatch.setattr(detect_mod, "_default_roots", lambda: [])
+    monkeypatch.setattr(detect_mod, "store_games", lambda _folders=None: [])
+
+    result = detect(scan_folders=[str(custom_root)])
+    rom_paths = {game.rom_path for game in result.games if game.rom_path}
+    exe_paths = {game.executable for game in result.games if game.executable}
+    assert str(rom) in rom_paths
+    assert str(pc_exe) in exe_paths
+
+
+def test_default_roots_includes_onedrive_folders(monkeypatch, tmp_path: Path) -> None:
+    import os
+    import umbral.detect as detect_mod
+
+    if os.name != "nt":
+        return
+    od_dir = tmp_path / "OneDrive"
+    od_games = od_dir / "Juegos"
+    od_desktop = od_dir / "Escritorio"
+    od_games.mkdir(parents=True)
+    od_desktop.mkdir(parents=True)
+    monkeypatch.setenv("OneDrive", str(od_dir))
+
+    roots = detect_mod._default_roots()
+    assert od_games in roots
+    assert od_desktop in roots

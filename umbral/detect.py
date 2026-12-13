@@ -47,6 +47,7 @@ def _default_roots() -> list[Path]:
     roots = [
         home / "Games",
         home / "Juegos",
+        home / "Videojuegos",
         home / "ROMs",
         home / "Roms",
         home / "Emulators",
@@ -60,11 +61,20 @@ def _default_roots() -> list[Path]:
             val = os.environ.get(env_key, "").strip()
             if val:
                 roots.append(Path(val))
+        for env_key in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+            val = os.environ.get(env_key, "").strip()
+            if not val:
+                continue
+            od_base = Path(val)
+            for sub in ("Games", "Juegos", "Videojuegos", "ROMs", "Roms", "Desktop", "Escritorio", "Documents", "Documentos"):
+                cand = od_base / sub
+                if cand.exists():
+                    roots.append(cand)
         for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
             drive = Path(f"{letter}:\\")
             if drive.exists():
                 roots.append(drive)
-        for c_sub in ("Games", "Juegos", "ROMs", "Roms", "Emulators", "Emuladores"):
+        for c_sub in ("Games", "Juegos", "Videojuegos", "ROMs", "Roms", "Emulators", "Emuladores"):
             candidate = Path(f"C:\\{c_sub}")
             if candidate.exists():
                 roots.append(candidate)
@@ -809,10 +819,18 @@ def detect(
         pc_roots: list[Path] = [
             home / "Games",
             home / "Juegos",
+            home / "Videojuegos",
             home / "Downloads" / "Videojuegos",
             Path(r"C:\Games"),
             Path(r"C:\Juegos"),
+            Path(r"C:\Videojuegos"),
         ]
+        if os.name == "nt":
+            for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+                for sub in ("Games", "Juegos", "Videojuegos"):
+                    cand = Path(f"{letter}:\\{sub}")
+                    if cand.is_dir():
+                        pc_roots.append(cand)
         for folder in scan_folders or []:
             if folder:
                 pc_roots.append(Path(folder))

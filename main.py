@@ -81,9 +81,9 @@ def _load_fonts() -> None:
 def main() -> int:
     _configure_tls()
     app = QApplication(sys.argv)
-    app.setApplicationName("Umbral")
-    app.setApplicationDisplayName("Umbral")
-    app.setOrganizationName("Umbral")
+    app.setApplicationName("Exedra")
+    app.setApplicationDisplayName("Exedra")
+    app.setOrganizationName("Exedra")
     app.setStyle("Fusion")
     _load_fonts()
     app.setFont(QFont("EB Garamond", 11))

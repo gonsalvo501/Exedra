@@ -618,6 +618,11 @@ def gog_roots(scan_folders: Iterable[str] | None = None) -> list[Path]:
             Path(r"C:\Program Files (x86)\GOG Galaxy\Games"),
             Path(r"C:\Program Files\GOG Galaxy\Games"),
         ]
+        for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+            for sub in ("GOG Games", r"Games\GOG"):
+                cand = Path(f"{letter}:\\{sub}")
+                if cand.is_dir():
+                    candidates.append(cand)
     else:
         home = Path.home()
         candidates = [
