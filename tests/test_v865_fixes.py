@@ -691,8 +691,8 @@ def test_strict_routes_emulator_compatibility_and_standalone_exe(
     from umbral import __version__, format_version
     from umbral.updater import is_newer, parse_version
 
-    assert __version__ == "v.113"
-    assert format_version(__version__) == "v.113"
+    assert __version__ == "v.114"
+    assert format_version(__version__) == "v.114"
     assert parse_version("v.113") == (113,)
     assert is_newer("v.113", "8.80.0") is True
 
