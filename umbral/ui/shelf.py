@@ -681,11 +681,18 @@ class ShelfCanvas(QWidget):
         self._shelf_content_h = 1.0
         self._shelf_prewarm_idx = 0
         self._shelf_prewarm_timer = QTimer(self)
-        self._shelf_prewarm_timer.setInterval(18)
+        self._shelf_prewarm_timer.setTimerType(Qt.PreciseTimer)
+        self._shelf_prewarm_timer.setInterval(14)
         self._shelf_prewarm_timer.timeout.connect(self._step_shelf_prewarm)
         self._mode_scroll_timer = QTimer(self)
-        self._mode_scroll_timer.setInterval(16)
+        self._mode_scroll_timer.setTimerType(Qt.PreciseTimer)
+        self._mode_scroll_timer.setInterval(12)
         self._mode_scroll_timer.timeout.connect(self._step_mode_scroll)
+        self._mode_scroll_last_ts = 0.0
+        self._shelf_layout_cache_key: tuple = ()
+        self._shelf_layout_cache_rows: list = []
+        self._plaque_font = QFont("Segoe UI", 8, QFont.Bold)
+        self._drag_bg_ts = 0.0
 
         import random as _rnd
 
@@ -758,7 +765,8 @@ class ShelfCanvas(QWidget):
         self._launch_on_ready = None
 
         self._tilt_timer = QTimer(self)
-        self._tilt_timer.setInterval(16)
+        self._tilt_timer.setTimerType(Qt.PreciseTimer)
+        self._tilt_timer.setInterval(14)
         self._tilt_timer.timeout.connect(self._step_tilt)
 
     def prepare_chrome_transition(self, target_left: int) -> None:
@@ -848,7 +856,14 @@ class ShelfCanvas(QWidget):
     backdrop_mix = Property(float, get_backdrop_mix, set_backdrop_mix)
 
     def _step_particles(self) -> None:
-        if is_reduced_motion() or not self.isVisible() or not self._halo_enabled:
+        if (
+            is_reduced_motion()
+            or not self.isVisible()
+            or not self._halo_enabled
+            or getattr(self, "_display_mode", "carousel") != "carousel"
+            or self._launching_anim
+            or self.is_back_zoomed()
+        ):
             return
         win = self.window()
         if win is not None and hasattr(win, "isActiveWindow") and not win.isActiveWindow():
@@ -1054,9 +1069,13 @@ class ShelfCanvas(QWidget):
         if not hasattr(self, "_prewarm_timer"):
             self._prewarm_timer = QTimer(self)
             self._prewarm_timer.setSingleShot(True)
-            self._prewarm_timer.timeout.connect(lambda: self.prewarm_nearby(radius=3))
-        if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
-            self._prewarm_timer.start(55)
+            self._prewarm_timer.timeout.connect(lambda: self.prewarm_nearby(radius=4))
+        if (
+            os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+            and getattr(self, "_display_mode", "carousel") == "carousel"
+            and not self._left_dragging
+        ):
+            self._prewarm_timer.start(45)
 
     def prewarm_nearby(self, radius: int = 4) -> None:
         """Pre-render 3D GL cases around current index so early shelf scrolling is instant."""
@@ -1119,6 +1138,8 @@ class ShelfCanvas(QWidget):
         if getattr(self, "_display_mode", "carousel") != "shelf" or not self.items:
             self._shelf_prewarm_timer.stop()
             return
+        if self._mode_scroll_timer.isActive():
+            return
         top_offset = max(86.0, float(self._inset_top + self._inset_header) + 6.0)
         bottom_pad = (float(self._inset_bottom) + 6.0) if self._inset_bottom > 0 else 142.0
         view_h = max(180.0, float(self.height()) - top_offset - bottom_pad)
@@ -1149,12 +1170,19 @@ class ShelfCanvas(QWidget):
             self._shelf_prewarm_timer.stop()
 
     def _step_mode_scroll(self) -> None:
+        import time
+
+        now = time.monotonic()
+        dt = 0.016 if self._mode_scroll_last_ts <= 0.0 else max(0.004, min(0.05, now - self._mode_scroll_last_ts))
+        self._mode_scroll_last_ts = now
         diff = self._mode_scroll_target_y - self._mode_scroll_y
-        if abs(diff) < 0.4:
+        if abs(diff) < 0.35:
             self._mode_scroll_y = self._mode_scroll_target_y
+            self._mode_scroll_last_ts = 0.0
             self._mode_scroll_timer.stop()
         else:
-            self._mode_scroll_y += diff * 0.28
+            alpha = 1.0 - math.exp(-18.0 * dt)
+            self._mode_scroll_y += diff * alpha
         self.update()
 
     def set_stage_style(self, stage: str) -> None:
@@ -1168,10 +1196,10 @@ class ShelfCanvas(QWidget):
     def _trim_item_caches(self) -> None:
         if getattr(self, "_display_mode", "carousel") == "shelf":
             return
-        large_lib = len(self.items) > 24
+        large_lib = len(self.items) > 40
         for idx, item in enumerate(self.items):
             dist = abs(idx - self.index)
-            if dist > 4:
+            if dist > 12:
                 item.gl_cache = None
                 item.gl_cache_key = ()
                 item.gl_refl_cache = None
@@ -1182,7 +1210,7 @@ class ShelfCanvas(QWidget):
                 item.refl_cache_key = ()
                 item.front_cache = None
                 item.front_cache_key = ()
-            if large_lib and dist > 10:
+            if large_lib and dist > 40:
                 item.pixmap = None
 
     def step(self, delta: int) -> None:
@@ -1254,7 +1282,11 @@ class ShelfCanvas(QWidget):
         if dy != 0:
             mode = getattr(self, "_display_mode", "carousel")
             if mode == "shelf" and self._mode_max_scroll_y > 0.0:
-                step_delta = -82.0 if dy > 0 else 82.0
+                px_dy = event.pixelDelta().y()
+                if px_dy != 0:
+                    step_delta = -float(px_dy) * 1.15
+                else:
+                    step_delta = -(float(event.angleDelta().y()) / 120.0) * 108.0
                 self._mode_scroll_target_y = max(
                     0.0,
                     min(self._mode_max_scroll_y, self._mode_scroll_target_y + step_delta),
@@ -1263,6 +1295,9 @@ class ShelfCanvas(QWidget):
                     self._mode_scroll_y = self._mode_scroll_target_y
                     self.update()
                 elif not self._mode_scroll_timer.isActive():
+                    import time
+
+                    self._mode_scroll_last_ts = time.monotonic()
                     self._mode_scroll_timer.start()
         event.accept()
 
@@ -1391,11 +1426,16 @@ class ShelfCanvas(QWidget):
                 )
                 new_index = max(0, min(len(self.items) - 1, int(round(self._float))))
                 if new_index != self.index:
+                    import time
+
                     prev_item = self._current_item()
                     self.index = new_index
                     self._reset_flip()
                     self._trim_item_caches()
-                    self._start_backdrop_transition(prev_item, self._current_item())
+                    now = time.monotonic()
+                    if now - self._drag_bg_ts >= 0.12:
+                        self._drag_bg_ts = now
+                        self._start_backdrop_transition(prev_item, self._current_item())
                     self._emit_selection()
                 else:
                     self.update()
@@ -1934,41 +1974,47 @@ class ShelfCanvas(QWidget):
         base_book_w = base_book_h * 0.72
         row_h = base_book_h + 62.0
 
-        # Group items by system alphabetically, and sort games A-Z inside each shelf
-        sys_buckets: dict[str, tuple[str, list[int]]] = {}
-        for pos, item in enumerate(self.items):
-            sys_label = (item.game.system or item.game.system_key or "PC").strip()
-            key = sys_label.lower()
-            if key not in sys_buckets:
-                sys_buckets[key] = (sys_label, [])
-            sys_buckets[key][1].append(pos)
-        system_groups: list[tuple[str, list[int]]] = []
-        for _k, (sys_label, indices) in sorted(sys_buckets.items(), key=lambda kv: kv[0]):
-            indices.sort(key=lambda p: (self.items[p].game.title or "").lower())
-            system_groups.append((sys_label, indices))
+        # Cache shelf row grouping/sorting/wrapping across scroll & hover frames
+        layout_key = (id(self.items), len(self.items), round(usable_row_w, 1), round(base_book_w, 1), round(base_book_h, 1))
+        if self._shelf_layout_cache_key == layout_key:
+            shelf_rows = self._shelf_layout_cache_rows
+        else:
+            sys_buckets: dict[str, tuple[str, list[int]]] = {}
+            for pos, item in enumerate(self.items):
+                sys_label = (item.game.system or item.game.system_key or "PC").strip()
+                key = sys_label.lower()
+                if key not in sys_buckets:
+                    sys_buckets[key] = (sys_label, [])
+                sys_buckets[key][1].append(pos)
+            system_groups: list[tuple[str, list[int]]] = []
+            for _k, (sys_label, indices) in sorted(sys_buckets.items(), key=lambda kv: kv[0]):
+                indices.sort(key=lambda p: (self.items[p].game.title or "").lower())
+                system_groups.append((sys_label, indices))
 
-        shelf_rows: list[tuple[str, list[tuple[int, float, float, float]]]] = []
-        for sys_label, indices in system_groups:
-            cur_row: list[tuple[int, float, float, float]] = []
-            cur_w = 0.0
-            part = 0
-            for pos in indices:
-                prof = self.items[pos].profile
-                slot_w = max(30.0, min(54.0, 42.0 * prof.depth_scale))
-                item_w = base_book_w * prof.w_scale
-                item_h = base_book_h * prof.h_scale
-                if cur_row and cur_w + slot_w > usable_row_w:
+            shelf_rows = []
+            for sys_label, indices in system_groups:
+                cur_row: list[tuple[int, float, float, float]] = []
+                cur_w = 0.0
+                part = 0
+                for pos in indices:
+                    prof = self.items[pos].profile
+                    slot_w = max(30.0, min(54.0, 42.0 * prof.depth_scale))
+                    item_w = base_book_w * prof.w_scale
+                    item_h = base_book_h * prof.h_scale
+                    if cur_row and cur_w + slot_w > usable_row_w:
+                        lbl = sys_label if part == 0 else f"{sys_label} ({part + 1})"
+                        shelf_rows.append((lbl, cur_row))
+                        cur_row = [(pos, slot_w, item_w, item_h)]
+                        cur_w = slot_w
+                        part += 1
+                    else:
+                        cur_row.append((pos, slot_w, item_w, item_h))
+                        cur_w += slot_w
+                if cur_row:
                     lbl = sys_label if part == 0 else f"{sys_label} ({part + 1})"
                     shelf_rows.append((lbl, cur_row))
-                    cur_row = [(pos, slot_w, item_w, item_h)]
-                    cur_w = slot_w
-                    part += 1
-                else:
-                    cur_row.append((pos, slot_w, item_w, item_h))
-                    cur_w += slot_w
-            if cur_row:
-                lbl = sys_label if part == 0 else f"{sys_label} ({part + 1})"
-                shelf_rows.append((lbl, cur_row))
+            self._shelf_layout_cache_key = layout_key
+            self._shelf_layout_cache_rows = shelf_rows
 
         total_h = len(shelf_rows) * row_h + 24.0
         self._mode_max_scroll_y = max(0.0, total_h - content_h)
@@ -2070,7 +2116,7 @@ class ShelfCanvas(QWidget):
             for rx_off, ry_off in ((4.5, 4.5), (plaque_w - 6.5, 4.5), (4.5, 11.5), (plaque_w - 6.5, 11.5)):
                 painter.drawEllipse(QPointF(plaque_rect.left() + rx_off, plaque_rect.top() + ry_off), 1.2, 1.2)
             painter.setPen(QColor("#f5dca0"))
-            painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+            painter.setFont(self._plaque_font)
             painter.drawText(plaque_rect, Qt.AlignCenter, sys_label.upper())
 
             # Draw cases tucked inside the shelf (sitting deep on top_surf)
@@ -3284,7 +3330,7 @@ class ShelfCanvas(QWidget):
             render_h = max(64, int(round(base_h * 1.35)))
             render_tw = float(base_w)
             render_th = float(base_h)
-            ry_step = 2.5
+            ry_step = 2.5 if selected else 4.5
         ry = float(override_ry) if override_ry is not None else (-(turn * 34.0) + (flip * 180.0) + hover_x * 18.0 + inspect_yaw)
         rx = float(override_rx) if override_rx is not None else (-hover_y * 14.0 + inspect_pitch)
         light_dir = (
