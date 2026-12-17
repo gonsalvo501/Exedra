@@ -167,6 +167,36 @@ def _badge_label(game: Game, theme: str) -> str:
     return "PC PORT"
 
 
+def _draw_blue_plastic_rim(p: QPainter, w: int, h: int, art_rect: QRectF) -> None:
+    """Render realistic 3D molded translucent blue plastic shell around the printed sleeve."""
+    outer = QPainterPath()
+    outer.addRoundedRect(QRectF(0, 0, w, h), 14.0, 14.0)
+    sleeve_outer = QPainterPath()
+    sleeve_outer.addRoundedRect(art_rect.adjusted(-10.0, -10.0, 10.0, 10.0), 10.0, 10.0)
+    rim_path = outer.subtracted(sleeve_outer)
+
+    # Molded blue plastic body
+    blue_grad = QLinearGradient(0, 0, w, h)
+    blue_grad.setColorAt(0.0, QColor("#2575fc"))
+    blue_grad.setColorAt(0.35, QColor("#0e47b8"))
+    blue_grad.setColorAt(0.75, QColor("#082f85"))
+    blue_grad.setColorAt(1.0, QColor("#1255d1"))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(blue_grad))
+    p.drawPath(rim_path)
+
+    # Specular bevel highlight on top & left molded plastic edge
+    p.setPen(QPen(QColor(190, 225, 255, 165), 2.2))
+    p.setBrush(Qt.NoBrush)
+    p.drawRoundedRect(QRectF(1.5, 1.5, w - 3.0, h - 3.0), 13.0, 13.0)
+
+    # Inner recessed shadow groove where the printed sleeve tucks under the plastic lip
+    p.setPen(QPen(QColor(2, 8, 28, 210), 3.2))
+    p.drawRoundedRect(art_rect.adjusted(-10.0, -10.0, 10.0, 10.0), 10.0, 10.0)
+    p.setPen(QPen(QColor(135, 195, 255, 95), 1.2))
+    p.drawRoundedRect(art_rect.adjusted(-12.0, -12.0, 12.0, 12.0), 11.0, 11.0)
+
+
 def _render_front(
     out_path: Path,
     game: Game,
@@ -182,51 +212,68 @@ def _render_front(
     p.setRenderHint(QPainter.Antialiasing)
     p.setRenderHint(QPainter.TextAntialiasing)
 
-    # Outer bezel frame with transparent center cutout for cover artwork
-    art_rect = QRectF(26.0, 74.0, w - 52.0, h - 108.0)
-    frame_path = QPainterPath()
-    frame_path.addRoundedRect(QRectF(0, 0, w, h), 14.0, 14.0)
+    # Printed sleeve sits inside the 3D blue plastic shell
+    sleeve_rect = QRectF(14.0, 14.0, w - 28.0, h - 28.0)
+    art_rect = QRectF(32.0, 82.0, w - 64.0, h - 122.0)
+
+    sleeve_path = QPainterPath()
+    sleeve_path.addRoundedRect(sleeve_rect, 10.0, 10.0)
     cut_path = QPainterPath()
-    cut_path.addRoundedRect(art_rect, 8.0, 8.0)
-    border_path = frame_path.subtracted(cut_path)
+    cut_path.addRoundedRect(art_rect, 7.0, 7.0)
+    border_path = sleeve_path.subtracted(cut_path)
 
     grad = QLinearGradient(0, 0, w, h)
     grad.setColorAt(0.0, primary.lighter(125))
     grad.setColorAt(0.5, primary)
-    grad.setColorAt(1.0, primary.darker(145))
+    grad.setColorAt(1.0, primary.darker(150))
     p.setPen(Qt.NoPen)
     p.setBrush(QBrush(grad))
     p.drawPath(border_path)
 
-    # Header bar
-    hdr = QRectF(0, 0, w, 74.0)
-    hdr_grad = QLinearGradient(0, 0, w, 74.0)
-    hdr_grad.setColorAt(0.0, primary.darker(135))
+    # Header bar inside sleeve
+    hdr = QRectF(sleeve_rect.left(), sleeve_rect.top(), sleeve_rect.width(), 68.0)
+    hdr_grad = QLinearGradient(hdr.left(), hdr.top(), hdr.right(), hdr.bottom())
+    hdr_grad.setColorAt(0.0, primary.darker(140))
     hdr_grad.setColorAt(0.5, accent.darker(150))
-    hdr_grad.setColorAt(1.0, primary.darker(135))
+    hdr_grad.setColorAt(1.0, primary.darker(140))
+    p.save()
+    p.setClipPath(sleeve_path)
     p.fillRect(hdr, hdr_grad)
-    p.setPen(QPen(secondary, 2.2))
-    p.drawLine(QPointF(18, 72), QPointF(w - 18, 72))
+    p.setPen(QPen(secondary, 2.0))
+    p.drawLine(QPointF(hdr.left() + 14, hdr.bottom() - 2), QPointF(hdr.right() - 14, hdr.bottom() - 2))
+    p.restore()
 
     # Theme badge text in header
     lbl = _badge_label(game, theme)
-    p.setFont(_heading_font(22, 2.5))
+    p.setFont(_heading_font(21, 2.5))
     p.setPen(QColor("#f8fafc"))
-    p.drawText(QRectF(56, 12, w - 112, 50), Qt.AlignCenter, lbl)
+    p.drawText(QRectF(58, sleeve_rect.top() + 8, w - 116, 52), Qt.AlignCenter, lbl)
 
-    # Inner metallic frame around artwork cutout
-    p.setPen(QPen(accent, 2.4))
+    # Inner metallic frame + recessed shadow around artwork cutout
+    p.setPen(QPen(QColor(0, 0, 0, 150), 3.0))
     p.setBrush(Qt.NoBrush)
-    p.drawRoundedRect(art_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 9.0, 9.0)
-    p.setPen(QPen(secondary, 1.2))
-    p.drawRoundedRect(art_rect.adjusted(-5.5, -5.5, 5.5, 5.5), 11.0, 11.0)
+    p.drawRoundedRect(art_rect.adjusted(-1.0, -1.0, 1.0, 1.0), 8.0, 8.0)
+    p.setPen(QPen(accent, 2.2))
+    p.drawRoundedRect(art_rect.adjusted(-2.0, -2.0, 2.0, 2.0), 8.5, 8.5)
+    p.setPen(QPen(secondary, 1.1))
+    p.drawRoundedRect(art_rect.adjusted(-5.5, -5.5, 5.5, 5.5), 10.0, 10.0)
 
-    _draw_theme_ornaments(p, QRectF(0, 0, w, h), theme, accent, secondary)
+    _draw_theme_ornaments(p, sleeve_rect, theme, accent, secondary)
 
     # Bottom edition strip
-    p.setFont(_heading_font(13, 2.8))
+    p.setFont(_heading_font(12, 2.6))
     p.setPen(secondary)
-    p.drawText(QRectF(42, h - 30, w - 84, 24), Qt.AlignCenter, "PC PORT  ·  EDICIÓN NATIVA")
+    p.drawText(QRectF(44, h - 38, w - 88, 22), Qt.AlignCenter, "PC PORT  ·  EDICIÓN NATIVA")
+
+    # Outer 3D molded blue plastic rim & plastic sheen
+    _draw_blue_plastic_rim(p, w, h, QRectF(24.0, 24.0, w - 48.0, h - 48.0))
+    gloss = QLinearGradient(0, 0, w * 0.72, h * 0.52)
+    gloss.setColorAt(0.0, QColor(255, 255, 255, 38))
+    gloss.setColorAt(0.35, QColor(210, 232, 255, 14))
+    gloss.setColorAt(1.0, QColor(255, 255, 255, 0))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(gloss))
+    p.drawPath(border_path)
     p.end()
     img.save(str(out_path))
 
@@ -245,10 +292,10 @@ def _render_back(
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
 
-    # Full back sleeve with transparent center window (x=36..476, y=82..656) for synopsis
-    win_rect = QRectF(36.0, 82.0, w - 72.0, h - 146.0)
+    sleeve_rect = QRectF(14.0, 14.0, w - 28.0, h - 28.0)
+    win_rect = QRectF(40.0, 88.0, w - 80.0, h - 156.0)
     outer = QPainterPath()
-    outer.addRoundedRect(QRectF(0, 0, w, h), 14.0, 14.0)
+    outer.addRoundedRect(sleeve_rect, 10.0, 10.0)
     cut = QPainterPath()
     cut.addRoundedRect(win_rect, 10.0, 10.0)
     frame = outer.subtracted(cut)
@@ -264,11 +311,13 @@ def _render_back(
     p.setPen(QPen(accent, 2.2))
     p.setBrush(Qt.NoBrush)
     p.drawRoundedRect(win_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 11.0, 11.0)
-    _draw_theme_ornaments(p, QRectF(0, 0, w, h), theme, accent, secondary)
+    _draw_theme_ornaments(p, sleeve_rect, theme, accent, secondary)
 
     p.setFont(_heading_font(18, 2.0))
     p.setPen(secondary)
-    p.drawText(QRectF(36, 22, w - 72, 42), Qt.AlignCenter, _badge_label(game, theme))
+    p.drawText(QRectF(40, 28, w - 80, 42), Qt.AlignCenter, _badge_label(game, theme))
+
+    _draw_blue_plastic_rim(p, w, h, QRectF(24.0, 24.0, w - 48.0, h - 48.0))
     p.end()
     img.save(str(out_path))
 
@@ -287,30 +336,40 @@ def _render_spine(
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
 
-    grad = QLinearGradient(0, 0, w, 0)
-    grad.setColorAt(0.0, primary.darker(135))
-    grad.setColorAt(0.5, primary.lighter(115))
-    grad.setColorAt(1.0, primary.darker(135))
-    p.fillRect(0, 0, w, h, grad)
+    # Molded blue plastic outer edges + cylindrical curved spine insert
+    p.fillRect(0, 0, w, h, QColor("#0a3aa8"))
+    grad = QLinearGradient(4, 0, w - 4, 0)
+    grad.setColorAt(0.0, primary.darker(145))
+    grad.setColorAt(0.18, primary.lighter(115))
+    grad.setColorAt(0.50, primary.lighter(130))
+    grad.setColorAt(0.82, primary.lighter(110))
+    grad.setColorAt(1.0, primary.darker(145))
+    p.fillRect(4, 6, w - 8, h - 12, grad)
 
     # Top accent cap & theme emblem (stays strictly above 0.28 * h so _stamp_spine_title never clips it)
-    p.fillRect(0, 0, w, int(h * 0.24), accent.darker(130))
+    p.fillRect(4, 6, w - 8, int(h * 0.23), accent.darker(130))
     p.setPen(QPen(secondary, 2.0))
-    p.drawLine(4, int(h * 0.24), w - 4, int(h * 0.24))
+    p.drawLine(6, int(h * 0.24), w - 6, int(h * 0.24))
     if theme == "mario":
-        _draw_star(p, w * 0.5, h * 0.12, 16.0, 7.0, secondary)
+        _draw_star(p, w * 0.5, h * 0.12, 15.0, 6.5, secondary)
     elif theme == "zelda":
-        _draw_diamond(p, w * 0.5, h * 0.12, 11.0, 18.0, secondary)
+        _draw_diamond(p, w * 0.5, h * 0.12, 10.5, 17.0, secondary)
     else:
-        _draw_diamond(p, w * 0.5, h * 0.12, 12.0, 12.0, secondary)
+        _draw_diamond(p, w * 0.5, h * 0.12, 11.5, 11.5, secondary)
 
     # Bottom PC badge
-    p.fillRect(0, int(h * 0.88), w, int(h * 0.12), primary.darker(160))
+    p.fillRect(4, int(h * 0.88), w - 8, int(h * 0.11), primary.darker(160))
     p.setPen(QPen(accent, 1.5))
-    p.drawLine(4, int(h * 0.88), w - 4, int(h * 0.88))
+    p.drawLine(6, int(h * 0.88), w - 6, int(h * 0.88))
     p.setFont(_heading_font(13, 1.0))
     p.setPen(QColor("#f8fafc"))
-    p.drawText(QRectF(0, h * 0.89, w, h * 0.10), Qt.AlignCenter, "PC")
+    p.drawText(QRectF(0, h * 0.89, w, h * 0.09), Qt.AlignCenter, "PC")
+
+    # Glossy blue plastic edge highlights on spine borders
+    p.setPen(QPen(QColor(135, 195, 255, 145), 1.5))
+    p.drawLine(2, 4, 2, h - 4)
+    p.setPen(QPen(QColor(4, 16, 56, 190), 1.5))
+    p.drawLine(w - 2, 4, w - 2, h - 4)
     p.end()
     img.save(str(out_path))
 
@@ -320,12 +379,27 @@ def _render_right(out_path: Path, primary: QColor, accent: QColor) -> None:
     img = QImage(w, h, QImage.Format_RGBA8888)
     img.fill(Qt.transparent)
     p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    # Translucent royal-blue molded plastic right edge with recessed thumb-notch clasp
     grad = QLinearGradient(0, 0, w, 0)
-    grad.setColorAt(0.0, primary.darker(140))
-    grad.setColorAt(0.5, primary)
-    grad.setColorAt(1.0, primary.darker(150))
+    grad.setColorAt(0.0, QColor("#185ad9"))
+    grad.setColorAt(0.30, QColor("#0d42b0"))
+    grad.setColorAt(0.75, QColor("#072a7a"))
+    grad.setColorAt(1.0, QColor("#1a63eb"))
     p.fillRect(0, 0, w, h, grad)
-    p.fillRect(w // 2 - 4, 160, 8, 192, accent.darker(130))
+    # Specular plastic ridge
+    p.setPen(QPen(QColor(190, 225, 255, 140), 1.5))
+    p.drawLine(4, 6, 4, h - 6)
+    p.drawLine(w - 4, 6, w - 4, h - 6)
+    # Finger clasp indentation
+    clasp = QRectF(8.0, 176.0, w - 16.0, 160.0)
+    c_grad = QLinearGradient(clasp.left(), clasp.top(), clasp.right(), clasp.top())
+    c_grad.setColorAt(0.0, QColor("#041645"))
+    c_grad.setColorAt(0.5, QColor("#092b78"))
+    c_grad.setColorAt(1.0, QColor("#041645"))
+    p.setPen(QPen(QColor(120, 185, 255, 95), 1.0))
+    p.setBrush(c_grad)
+    p.drawRoundedRect(clasp, 4.0, 4.0)
     p.end()
     img.save(str(out_path))
 
