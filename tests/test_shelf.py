@@ -213,7 +213,7 @@ def test_all_console_cases_render_and_emulator_badge_works(tmp_path: Path) -> No
     pc_prof = case_profile(pc_game)
     port_game = Game(id="pt1", title="Ship of Harkinian", system="Ports", system_key="ports", emulator="Ship of Harkinian")
     assert not is_pc_case(port_game)
-    assert case_profile(port_game).key == "ports"
+    assert case_profile(port_game).key.startswith("port")
     assert sw2.h_scale <= 1.02
     assert steam_prof.shell_kind == "template"
     assert pc_prof.shell_kind == "template"

@@ -882,6 +882,26 @@ def case_profile(game: Game) -> CaseProfile:
     if source in CASE_PROFILES:
         return CASE_PROFILES[source]
     if sys_key in CASE_PROFILES:
+        if sys_key == "ports":
+            from .port_cases import ensure_port_case_templates
+
+            port_key, primary_col, accent_col = ensure_port_case_templates(game)
+            return CaseProfile(
+                key=port_key,
+                w_scale=0.955,
+                h_scale=1.00,
+                radius=5.5,
+                spine_color=primary_col.name(),
+                header_bg=primary_col.darker(120).name(),
+                header_accent=accent_col.name(),
+                header_text="#f8fafc",
+                band_label=(game.emulator or "PORT").upper(),
+                depth_scale=0.98,
+                shell_kind="template",
+                shell_color=primary_col.name(),
+                shell_alpha=255,
+                bezel=(0.0, 0.0, 0.0, 0.0),
+            )
         return CASE_PROFILES[sys_key]
     if not is_pc_case(game):
         if _emulator_key(game) == "retroarch":
