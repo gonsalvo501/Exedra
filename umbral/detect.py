@@ -56,6 +56,10 @@ def _default_roots() -> list[Path]:
         home / "Desktop",
         home / "Documents",
     ]
+    for port_dir in ("sm64coopdx", "sm64ex", "Render96ex"):
+        cand_port = home / port_dir
+        if cand_port.exists():
+            roots.append(cand_port)
     if os.name == "nt":
         for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
             val = os.environ.get(env_key, "").strip()
@@ -461,6 +465,18 @@ def clean_title(filename: str) -> str:
 
 def _metadata(title: str, profile: EmulatorProfile, emulator: Emulator) -> dict[str, object]:
     lowered = title.lower()
+    if "super mario 64" in lowered and profile.system_key == "ports":
+        return {
+            "title": "Super Mario 64",
+            "subtitle": f"Ports · Port nativo ({profile.name})",
+            "year": 1996,
+            "genre": "Plataformas, Aventura",
+            "accent": "#E52521",
+            "description": (
+                "Port nativo de Super Mario 64 para PC. Arranca directamente sin emulador "
+                "con resolución panorámica, 60 FPS y soporte cooperativo."
+            ),
+        }
     if "twilight princess" in lowered and profile.system_key == "ports":
         return {
             "title": "The Legend of Zelda: Twilight Princess",
@@ -643,6 +659,28 @@ def _dusklight_game(emulator: Emulator) -> Game:
     )
 
 
+def _sm64_game(emulator: Emulator) -> Game:
+    profile = PROFILE_BY_KEY["sm64coopdx"]
+    metadata = _metadata("Super Mario 64", profile, emulator)
+    return Game(
+        id=slugify("ports-super-mario-64-sm64coopdx"),
+        title=str(metadata["title"]),
+        system="Ports",
+        system_key="ports",
+        subtitle=str(metadata["subtitle"]),
+        year=metadata["year"] if isinstance(metadata["year"], int) else None,
+        genre=str(metadata["genre"]),
+        description=str(metadata["description"]),
+        executable=emulator.executable,
+        arguments=[],
+        working_dir=str(_working_dir(profile, emulator.executable)),
+        rom_path="",
+        emulator=emulator.name,
+        accent=str(metadata["accent"]),
+        source="auto",
+    )
+
+
 def profile_for_rom(path: Path, profiles: list[EmulatorProfile]) -> EmulatorProfile | None:
     return _profile_for_rom(path, profiles)
 
@@ -806,6 +844,10 @@ def detect(
     dusklight = next((item for item in found_emulators if item.key == "dusklight"), None)
     if dusklight is not None:
         games.append(_dusklight_game(dusklight))
+
+    sm64 = next((item for item in found_emulators if item.key == "sm64coopdx"), None)
+    if sm64 is not None:
+        games.append(_sm64_game(sm64))
 
     games.extend(store_games(scan_folders))
     diagnostics.append(
