@@ -393,6 +393,13 @@ def _template_3d_meta(profile_key: str, shell_color: str) -> tuple[
         top_cap.fill(QColor(shell_color))
         bottom_cap = top_cap.copy()
 
+    top_pix = load_spine_texture(profile_key, "top")
+    if top_pix is not None and not top_pix.isNull():
+        top_cap = top_pix.toImage().convertToFormat(QImage.Format_RGBA8888)
+    bot_pix = load_spine_texture(profile_key, "bottom")
+    if bot_pix is not None and not bot_pix.isNull():
+        bottom_cap = bot_pix.toImage().convertToFormat(QImage.Format_RGBA8888)
+
     sp_pix = load_spine_texture(profile_key, "left")
     spine_img = sp_pix.toImage().convertToFormat(QImage.Format_RGBA8888) if sp_pix is not None else None
     rt_pix = load_spine_texture(profile_key, "right")

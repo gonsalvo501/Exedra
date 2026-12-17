@@ -2110,11 +2110,17 @@ def _detect_transparent_window(pixmap: QPixmap) -> QRectF:
 
 
 def load_spine_texture(system_key: str, side: str = "left") -> Optional[QPixmap]:
-    """Load an authentic vertical spine (left) or clasp (right) PNG texture if available."""
+    """Load an authentic vertical spine (left), clasp (right), top, or bottom PNG texture if available."""
     key = (system_key or "").strip().lower()
     if not key:
         return None
-    suffix = "_right.png" if side == "right" else "_spine.png"
+    suffix_map = {
+        "left": "_spine.png",
+        "right": "_right.png",
+        "top": "_top.png",
+        "bottom": "_bottom.png",
+    }
+    suffix = suffix_map.get(side, "_spine.png")
     from ..paths import data_dir
 
     candidates = (

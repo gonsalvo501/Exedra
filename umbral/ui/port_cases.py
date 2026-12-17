@@ -126,6 +126,67 @@ def _draw_diamond(p: QPainter, cx: float, cy: float, rx: float, ry: float, col: 
     p.drawPolygon(QPolygonF(pts))
 
 
+def _draw_corner_filigree(
+    p: QPainter,
+    cx: float,
+    cy: float,
+    dx: float,
+    dy: float,
+    gold: QColor,
+    accent: QColor,
+) -> None:
+    """Draw ornate engraved corner bracket + scrollwork + corner gem/rivet."""
+    p.save()
+    # Outer L-bracket with stepped chamfer
+    p.setPen(QPen(gold, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+    bracket = QPainterPath()
+    bracket.moveTo(cx + dx * 34.0, cy)
+    bracket.lineTo(cx + dx * 6.0, cy)
+    bracket.lineTo(cx, cy + dy * 6.0)
+    bracket.lineTo(cx, cy + dy * 34.0)
+    p.drawPath(bracket)
+
+    # Inner curved filigree scroll
+    p.setPen(QPen(accent.lighter(135), 1.4, Qt.SolidLine, Qt.RoundCap))
+    scroll = QPainterPath()
+    scroll.moveTo(cx + dx * 26.0, cy + dy * 5.0)
+    scroll.cubicTo(
+        cx + dx * 12.0,
+        cy + dy * 5.0,
+        cx + dx * 5.0,
+        cy + dy * 12.0,
+        cx + dx * 5.0,
+        cy + dy * 26.0,
+    )
+    p.drawPath(scroll)
+
+    # Accent dot / rivet at the corner vertex
+    p.setPen(QPen(QColor(0, 0, 0, 140), 1.0))
+    p.setBrush(gold)
+    p.drawEllipse(QPointF(cx + dx * 5.5, cy + dy * 5.5), 3.2, 3.2)
+    p.restore()
+
+
+def _draw_header_flourishes(
+    p: QPainter,
+    hdr: QRectF,
+    gold: QColor,
+    accent: QColor,
+) -> None:
+    """Draw symmetrical ornamental wings & crest dividers in the header band."""
+    p.save()
+    cy = hdr.center().y()
+    for side, x0 in ((-1.0, hdr.left() + 66.0), (1.0, hdr.right() - 66.0)):
+        p.setPen(QPen(gold, 1.6, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(x0, cy), QPointF(x0 + side * 42.0, cy))
+        p.setPen(QPen(accent.lighter(140), 1.1, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(x0 + side * 6.0, cy - 5.0), QPointF(x0 + side * 30.0, cy - 5.0))
+        p.drawLine(QPointF(x0 + side * 6.0, cy + 5.0), QPointF(x0 + side * 30.0, cy + 5.0))
+        _draw_diamond(p, x0 + side * 46.0, cy, 4.5, 4.5, gold)
+    p.restore()
+
+
 def _draw_theme_ornaments(
     p: QPainter,
     rect: QRectF,
@@ -135,26 +196,49 @@ def _draw_theme_ornaments(
 ) -> None:
     p.save()
     l, t, r, b = rect.left(), rect.top(), rect.right(), rect.bottom()
+    # Rich engraved corner filigree on all 4 corners
+    for cx, cy, dx, dy in (
+        (l + 14, t + 14, 1.0, 1.0),
+        (r - 14, t + 14, -1.0, 1.0),
+        (l + 14, b - 14, 1.0, -1.0),
+        (r - 14, b - 14, -1.0, -1.0),
+    ):
+        _draw_corner_filigree(p, cx, cy, dx, dy, secondary, accent)
+
     if theme == "mario":
-        for cx, cy in ((l + 28, t + 36), (r - 28, t + 36), (l + 24, b - 17), (r - 24, b - 17)):
-            _draw_star(p, cx, cy, 9.5, 4.2, secondary)
+        for cx, cy in ((l + 36, t + 36), (r - 36, t + 36), (l + 36, b - 18), (r - 36, b - 18)):
+            _draw_star(p, cx, cy, 10.5, 4.6, secondary)
+            p.setPen(QPen(accent.lighter(140), 1.2))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(cx, cy), 13.5, 13.5)
     elif theme == "zelda":
-        for cx, cy in ((l + 22, t + 22), (r - 22, t + 22), (l + 22, b - 22), (r - 22, b - 22)):
-            _draw_diamond(p, cx, cy, 8.0, 12.0, secondary)
+        for cx, cy in ((l + 34, t + 34), (r - 34, t + 34), (l + 34, b - 18), (r - 34, b - 18)):
+            _draw_diamond(p, cx, cy, 8.5, 13.0, secondary)
+            _draw_diamond(p, cx, cy, 4.2, 6.5, accent.lighter(150))
     elif theme == "sonic":
-        p.setPen(QPen(secondary, 3.0))
-        for cx, cy, dx, dy in ((l + 14, t + 14, 1, 1), (r - 14, t + 14, -1, 1), (l + 14, b - 14, 1, -1), (r - 14, b - 14, -1, -1)):
-            p.drawLine(QPointF(cx, cy), QPointF(cx + dx * 22, cy))
-            p.drawLine(QPointF(cx, cy), QPointF(cx, cy + dy * 22))
+        p.setPen(QPen(secondary, 2.4))
+        p.setBrush(Qt.NoBrush)
+        for cx, cy in ((l + 34, t + 34), (r - 34, t + 34), (l + 34, b - 18), (r - 34, b - 18)):
+            p.drawEllipse(QPointF(cx, cy), 9.0, 9.0)
+            p.drawEllipse(QPointF(cx, cy), 4.5, 4.5)
     elif theme == "scifi":
-        p.setPen(QPen(accent, 2.5))
-        for cx, cy, dx, dy in ((l + 12, t + 12, 1, 1), (r - 12, t + 12, -1, 1), (l + 12, b - 12, 1, -1), (r - 12, b - 12, -1, -1)):
-            p.drawLine(QPointF(cx + dx * 10, cy), QPointF(cx + dx * 28, cy))
-            p.drawLine(QPointF(cx, cy + dy * 10), QPointF(cx, cy + dy * 28))
-            p.drawLine(QPointF(cx + dx * 10, cy), QPointF(cx, cy + dy * 10))
+        p.setPen(QPen(accent.lighter(140), 2.2))
+        for cx, cy, dx, dy in ((l + 24, t + 24, 1, 1), (r - 24, t + 24, -1, 1), (l + 24, b - 18, 1, -1), (r - 24, b - 18, -1, -1)):
+            p.drawLine(QPointF(cx + dx * 8, cy), QPointF(cx + dx * 26, cy))
+            p.drawLine(QPointF(cx, cy + dy * 8), QPointF(cx, cy + dy * 22))
+            _draw_diamond(p, cx + dx * 10, cy + dy * 10, 4.5, 4.5, secondary)
     else:
-        for cx, cy in ((l + 20, t + 20), (r - 20, t + 20), (l + 20, b - 20), (r - 20, b - 20)):
-            _draw_diamond(p, cx, cy, 6.5, 6.5, accent)
+        for cx, cy in ((l + 34, t + 34), (r - 34, t + 34), (l + 34, b - 18), (r - 34, b - 18)):
+            _draw_diamond(p, cx, cy, 7.5, 7.5, secondary)
+            _draw_diamond(p, cx, cy, 3.5, 3.5, accent.lighter(140))
+
+    # Side mid-frame ornamental clasps
+    mid_y = rect.center().y()
+    for sx in (l + 11.0, r - 11.0):
+        _draw_diamond(p, sx, mid_y, 4.5, 11.0, secondary)
+        p.setPen(QPen(accent.lighter(135), 1.3))
+        p.drawLine(QPointF(sx, mid_y - 46.0), QPointF(sx, mid_y - 16.0))
+        p.drawLine(QPointF(sx, mid_y + 16.0), QPointF(sx, mid_y + 46.0))
     p.restore()
 
 
@@ -243,11 +327,12 @@ def _render_front(
     p.drawLine(QPointF(hdr.left() + 14, hdr.bottom() - 2), QPointF(hdr.right() - 14, hdr.bottom() - 2))
     p.restore()
 
-    # Theme badge text in header
+    # Theme badge text in header + ornamental wings
+    _draw_header_flourishes(p, hdr, secondary, accent)
     lbl = _badge_label(game, theme)
-    p.setFont(_heading_font(21, 2.5))
+    p.setFont(_heading_font(20, 2.2))
     p.setPen(QColor("#f8fafc"))
-    p.drawText(QRectF(58, sleeve_rect.top() + 8, w - 116, 52), Qt.AlignCenter, lbl)
+    p.drawText(QRectF(112, sleeve_rect.top() + 8, w - 224, 52), Qt.AlignCenter, lbl)
 
     # Inner metallic frame + recessed shadow around artwork cutout
     p.setPen(QPen(QColor(0, 0, 0, 150), 3.0))
@@ -260,10 +345,14 @@ def _render_front(
 
     _draw_theme_ornaments(p, sleeve_rect, theme, accent, secondary)
 
-    # Bottom edition strip
-    p.setFont(_heading_font(12, 2.6))
+    # Bottom engraved edition plate
+    plate = QRectF(w * 0.5 - 124.0, h - 38.0, 248.0, 20.0)
+    p.setPen(QPen(secondary, 1.1))
+    p.setBrush(QColor(4, 10, 24, 160))
+    p.drawRoundedRect(plate, 5.0, 5.0)
+    p.setFont(_heading_font(11, 2.4))
     p.setPen(secondary)
-    p.drawText(QRectF(44, h - 38, w - 88, 22), Qt.AlignCenter, "PC PORT  ·  EDICIÓN NATIVA")
+    p.drawText(plate, Qt.AlignCenter, "PC PORT  ·  EDICIÓN NATIVA")
 
     # Outer 3D molded blue plastic rim & plastic sheen
     _draw_blue_plastic_rim(p, w, h, QRectF(24.0, 24.0, w - 48.0, h - 48.0))
@@ -404,6 +493,59 @@ def _render_right(out_path: Path, primary: QColor, accent: QColor) -> None:
     img.save(str(out_path))
 
 
+def _render_top_bottom(out_path: Path, is_top: bool) -> None:
+    """Render realistic 3D molded blue plastic top/bottom edge with clamshell seam & stacking ribs."""
+    w, h = 384, 40
+    img = QImage(w, h, QImage.Format_RGBA8888)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+
+    grad = QLinearGradient(0, 0, 0, h)
+    grad.setColorAt(0.0, QColor("#1e64e8"))
+    grad.setColorAt(0.28, QColor("#0d42b0"))
+    grad.setColorAt(0.72, QColor("#072a7a"))
+    grad.setColorAt(1.0, QColor("#185ad9"))
+    p.fillRect(0, 0, w, h, grad)
+
+    # Outer molded plastic lip highlights
+    p.setPen(QPen(QColor(190, 225, 255, 145), 1.4))
+    p.drawLine(6, 3, w - 6, 3)
+    p.drawLine(6, h - 4, w - 6, h - 4)
+
+    # Center clamshell parting groove
+    mid = h * 0.5
+    p.setPen(QPen(QColor(2, 10, 34, 220), 2.2))
+    p.drawLine(0, int(mid), w, int(mid))
+    p.setPen(QPen(QColor(125, 190, 255, 95), 1.0))
+    p.drawLine(0, int(mid) + 2, w, int(mid) + 2)
+
+    # Molded hinge/stacking tabs near ends
+    for rx in (24.0, w - 64.0):
+        tab = QRectF(rx, 9.0, 40.0, h - 18.0)
+        t_grad = QLinearGradient(tab.left(), tab.top(), tab.left(), tab.bottom())
+        t_grad.setColorAt(0.0, QColor("#051b52"))
+        t_grad.setColorAt(0.5, QColor("#0b348c"))
+        t_grad.setColorAt(1.0, QColor("#051b52"))
+        p.setPen(QPen(QColor(135, 195, 255, 85), 1.0))
+        p.setBrush(t_grad)
+        p.drawRoundedRect(tab, 3.0, 3.0)
+
+    # Top edge center finger-pull / latch recess (or bottom stacking rib)
+    center_w = 108.0 if is_top else 76.0
+    recess = QRectF(w * 0.5 - center_w * 0.5, 8.0, center_w, h - 16.0)
+    r_grad = QLinearGradient(recess.left(), recess.top(), recess.left(), recess.bottom())
+    r_grad.setColorAt(0.0, QColor("#041440"))
+    r_grad.setColorAt(0.5, QColor("#092b78"))
+    r_grad.setColorAt(1.0, QColor("#041440"))
+    p.setPen(QPen(QColor(145, 205, 255, 100), 1.1))
+    p.setBrush(r_grad)
+    p.drawRoundedRect(recess, 4.0, 4.0)
+
+    p.end()
+    img.save(str(out_path))
+
+
 def ensure_port_case_templates(game: Game) -> tuple[str, QColor, QColor]:
     """Generate and cache game-adaptive custom case PNGs for any native Port without static art."""
     theme = _detect_theme(game)
@@ -414,14 +556,25 @@ def ensure_port_case_templates(game: Game) -> tuple[str, QColor, QColor]:
     back_path = cases_dir / f"{key}_back.png"
     spine_path = cases_dir / f"{key}_spine.png"
     right_path = cases_dir / f"{key}_right.png"
+    top_path = cases_dir / f"{key}_top.png"
+    bottom_path = cases_dir / f"{key}_bottom.png"
 
     cover = (getattr(game, "cover_path", "") or "").strip()
     primary, accent, secondary = _extract_palette(cover, theme, game.title or game.id)
 
-    if not (front_path.is_file() and back_path.is_file() and spine_path.is_file() and right_path.is_file()):
+    if not (
+        front_path.is_file()
+        and back_path.is_file()
+        and spine_path.is_file()
+        and right_path.is_file()
+        and top_path.is_file()
+        and bottom_path.is_file()
+    ):
         _render_front(front_path, game, theme, primary, accent, secondary)
         _render_back(back_path, game, theme, primary, accent, secondary)
         _render_spine(spine_path, game, theme, primary, accent, secondary)
         _render_right(right_path, primary, accent)
+        _render_top_bottom(top_path, is_top=True)
+        _render_top_bottom(bottom_path, is_top=False)
 
     return key, primary, accent
