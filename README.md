@@ -28,7 +28,7 @@ Personal game library and launcher for Windows (built with Python and PySide6). 
 
 ### Option 1: Pre-built Windows Executable
 
-1. Download the latest `Umbral.exe` from [GitHub Releases](https://github.com/gonsalvo501/umbral/releases/latest).
+1. Download the latest `Umbral.exe` from [GitHub Releases](https://github.com/gonsalvo501/Exedra/releases/latest).
 2. Place `Umbral.exe` in a writable folder (e.g., `Downloads` or `C:\Games\Umbral`). Avoid OneDrive-synced folders.
 3. Launch `Umbral.exe`. If Windows SmartScreen warns about an unsigned binary, click **More info** → **Run anyway**.
 
@@ -37,7 +37,7 @@ Personal game library and launcher for Windows (built with Python and PySide6). 
 **Prerequisites**: Python 3.12+ (3.12 and 3.13 verified).
 
 ```bash
-git clone https://github.com/gonsalvo501/umbral.git
+git clone https://github.com/gonsalvo501/Exedra.git
 cd umbral
 python -m venv .venv
 ```

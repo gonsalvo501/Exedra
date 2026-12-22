@@ -26,7 +26,7 @@ from .models import Game
 from .net import ssl_context
 from .paths import data_dir
 
-_WIKI_USER_AGENT = "UmbralLauncher/8.58 (https://github.com/gonsalvo501/umbral)"
+_WIKI_USER_AGENT = "UmbralLauncher/8.58 (https://github.com/gonsalvo501/Exedra)"
 _CACHE_LOCK = threading.Lock()
 _CACHE_VERSION = 6
 

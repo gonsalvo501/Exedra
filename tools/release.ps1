@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath $gh)) {
     $command = Get-Command gh -ErrorAction SilentlyContinue
     if ($null -ne $command) { $gh = $command.Source }
 }
-$repo = "gonsalvo501/umbral"
+$repo = "gonsalvo501/Exedra"
 
 if ($Version -notmatch '^v\.?\d+$') {
     throw "Version invalida: $Version. Usa por ejemplo v.112"

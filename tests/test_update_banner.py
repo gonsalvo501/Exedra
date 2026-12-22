@@ -60,12 +60,12 @@ def test_postpone_persists_dismissed_version_across_restore(monkeypatch, tmp_pat
         version="v.999",
         tag="v.999",
         notes="Novedad",
-        asset_url="https://github.com/gonsalvo501/umbral/releases/download/v.999/Umbral.exe",
+        asset_url="https://github.com/gonsalvo501/Exedra/releases/download/v.999/Umbral.exe",
         asset_name="Umbral.exe",
         size=1024,
         digest="",
         sha_url="",
-        page_url="https://github.com/gonsalvo501/umbral/releases/tag/v.999",
+        page_url="https://github.com/gonsalvo501/Exedra/releases/tag/v.999",
         published_at="",
     )
     window._on_update_checked(info, manual=False)
@@ -112,12 +112,12 @@ def test_sidebar_update_button_triggers_check_and_updates_banner(monkeypatch, tm
         version="8.29.0",
         tag="v8.29.0",
         notes="Novedades",
-        asset_url="https://github.com/gonsalvo501/umbral/releases/download/v8.29.0/Umbral.exe",
+        asset_url="https://github.com/gonsalvo501/Exedra/releases/download/v8.29.0/Umbral.exe",
         asset_name="Umbral.exe",
         size=1024,
         digest="",
         sha_url="",
-        page_url="https://github.com/gonsalvo501/umbral/releases/tag/v8.29.0",
+        page_url="https://github.com/gonsalvo501/Exedra/releases/tag/v8.29.0",
         published_at="",
     )
     window._on_update_checked(info, manual=True)
