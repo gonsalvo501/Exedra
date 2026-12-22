@@ -32,7 +32,6 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
-    QPolygonF,
     QRadialGradient,
     QTransform,
 )
@@ -44,9 +43,7 @@ from ..icons import exe_pixmap
 from ..models import Game
 from .cases import (
     CASE_PROFILES,
-    EMULATOR_BY_NAME,
     EMULATOR_COLORS,
-    EMULATOR_NAMES,
     PC_BAND,
     PC_BAND_LIGHT,
     CaseProfile,
@@ -2807,7 +2804,6 @@ class ShelfCanvas(QWidget):
         self._launch_open_deg = 115.0
         self._launch_on_ready = on_ready
 
-        # Step 1 (0ms): Bring case closer, Step 2 (150ms): Open case almost simultaneously
         if not self.is_back_zoomed():
             self.set_back_zoom(True)
 
@@ -2819,11 +2815,9 @@ class ShelfCanvas(QWidget):
             timer.start(delay_ms)
 
         _schedule(150, lambda: self.set_case_open(True))
-        # Step 3 (~700ms): Extract disc or cartridge
         _schedule(700, lambda: self.set_media_pulled(True))
 
         if is_disc:
-            # Step 4 (~1150ms): Spin disc briefly (<2s), then expand fullscreen at ~1950ms
             def _start_spin() -> None:
                 self._media_spin_anim.stop()
                 self._media_spin_anim.setLoopCount(-1)

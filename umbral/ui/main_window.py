@@ -4,7 +4,7 @@ import os
 import platform
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
@@ -2479,7 +2479,7 @@ class MainWindow(QMainWindow):
             ("nav:home", "Ir a Inicio"),
             ("nav:library", "Ir a Biblioteca 3D"),
             ("nav:stats", "Ir a Estadísticas"),
-            ("act:wrapped", "Abrir Tu Año en Exedra ✨"),
+            ("act:wrapped", "Abrir Tu Año en Exedra"),
             ("nav:health", "Ir a Salud de biblioteca"),
             ("nav:settings", "Ir a Ajustes"),
             ("act:rescan", "Escanear juegos y emuladores"),

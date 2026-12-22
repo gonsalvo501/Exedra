@@ -310,7 +310,7 @@ class AnnualSummaryDialog(QDialog):
         sub.setWordWrap(True)
         sub.setStyleSheet(f"color: {s.text}; font-size: 15px;")
         lay.addWidget(sub)
-        lay.addWidget(self._fact_box(f"💡 {self._stats.get('fun_fact', '')}"))
+        lay.addWidget(self._fact_box(f"{self._stats.get('fun_fact', '')}"))
         lay.addStretch(1)
         return w
 
@@ -355,7 +355,7 @@ class AnnualSummaryDialog(QDialog):
         if l_sec > 0:
             lay.addWidget(
                 self._fact_box(
-                    f"⏱️ Tu sesión más larga: {format_seconds(l_sec)} en {self._stats.get('longest_session_title', '')}."
+                    f"Tu sesión más larga: {format_seconds(l_sec)} en {self._stats.get('longest_session_title', '')}."
                 )
             )
         lay.addStretch(1)
@@ -390,9 +390,9 @@ class AnnualSummaryDialog(QDialog):
         genres: dict[str, int] = self._stats.get("genres") or {}
         if genres:
             top_genres = ", ".join(g for g, _ in sorted(genres.items(), key=lambda kv: kv[1], reverse=True)[:3])
-            lay.addWidget(self._fact_box(f"🎭 Tus géneros dominantes: {top_genres}."))
+            lay.addWidget(self._fact_box(f"Tus géneros dominantes: {top_genres}."))
         fav_slot = self._stats.get("favorite_slot", "Tarde")
-        lay.addWidget(self._fact_box(f"🌙 Tu horario favorito para jugar: {fav_slot}."))
+        lay.addWidget(self._fact_box(f"Tu horario favorito para jugar: {fav_slot}."))
         lay.addStretch(1)
         return w
 
@@ -406,7 +406,7 @@ class AnnualSummaryDialog(QDialog):
         days_active = len(self._stats.get("day_counts") or {})
         lay.addWidget(
             self._fact_box(
-                f"🔥 Racha máxima: {streak} día(s) seguidos · Días activos registrados: {days_active}."
+                f"Racha máxima: {streak} día(s) seguidos · Días activos registrados: {days_active}."
             )
         )
         lay.addStretch(1)
@@ -421,9 +421,9 @@ class AnnualSummaryDialog(QDialog):
         ach_t = int(self._stats.get("achievements_total", 0))
         lay.addWidget(self._headline(f"{finished} completados", 38))
         if ach_t > 0:
-            lay.addWidget(self._fact_box(f"🏆 Logros desbloqueados: {ach_u} / {ach_t} en tu biblioteca."))
+            lay.addWidget(self._fact_box(f"Logros desbloqueados: {ach_u} / {ach_t} en tu biblioteca."))
         else:
-            lay.addWidget(self._fact_box("🏆 Sincroniza logros de Steam o RetroAchievements en Ajustes para verlos aquí."))
+            lay.addWidget(self._fact_box("Sincroniza logros de Steam o RetroAchievements en Ajustes para verlos aquí."))
         lay.addStretch(1)
         return w
 

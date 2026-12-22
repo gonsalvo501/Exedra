@@ -8,7 +8,6 @@ from typing import Optional
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import (
-    QBrush,
     QColor,
     QFont,
     QImage,
@@ -18,10 +17,7 @@ from PySide6.QtGui import (
     QOffscreenSurface,
     QOpenGLContext,
     QPainter,
-    QPainterPath,
-    QPen,
     QPixmap,
-    QRadialGradient,
     QSurfaceFormat,
 )
 from PySide6.QtOpenGL import (

@@ -2215,7 +2215,7 @@ class CommandPaletteDialog(QDialog):
         self.results.clear()
         for action_id, label in self._actions:
             if not query or query in label.lower():
-                item = QListWidgetItem(f"⚡  {label}")
+                item = QListWidgetItem(label)
                 item.setData(Qt.UserRole, ("action", action_id))
                 self.results.addItem(item)
         matched_games = [
@@ -2223,7 +2223,7 @@ class CommandPaletteDialog(QDialog):
             if not query or query in g.title.lower() or query in (g.system or "").lower()
         ][:30]
         for game in matched_games:
-            item = QListWidgetItem(f"🎮  {game.title}   ·   {game.system}")
+            item = QListWidgetItem(f"{game.title}   ·   {game.system}")
             item.setData(Qt.UserRole, ("game", game.id))
             self.results.addItem(item)
         if self.results.count() > 0:

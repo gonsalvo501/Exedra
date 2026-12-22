@@ -27,7 +27,6 @@ from ..models import Game
 from ..paths import assets_dir
 from ..profiles import PROFILES
 from ..rom_rules import path_hint, rom_system
-from .style import active as active_style
 
 EMULATOR_COLORS: dict[str, str] = {profile.key: profile.accent for profile in PROFILES}
 EMULATOR_NAMES: dict[str, str] = {profile.key: profile.name for profile in PROFILES}
