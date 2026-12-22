@@ -21,7 +21,7 @@ from . import __version__
 from .net import ssl_context
 from .paths import cache_root, data_dir
 
-REPO = "sanjurjogon-crypto/umbral"
+REPO = "gonsalvo501/umbral"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 WINDOWS_ASSET_NAME = "Exedra.exe"

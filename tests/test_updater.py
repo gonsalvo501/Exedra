@@ -31,37 +31,37 @@ def test_info_from_payload_extracts_exe_and_sha() -> None:
     payload = {
         "tag_name": "v8.22.0",
         "body": "Mejoras varias",
-        "html_url": "https://github.com/sanjurjogon-crypto/umbral/releases/tag/v8.22.0",
+        "html_url": "https://github.com/gonsalvo501/umbral/releases/tag/v8.22.0",
         "assets": [
             {
                 "name": "Exedra.exe",
                 "size": 2048,
                 "digest": "sha256:" + "a" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra.exe",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra.exe",
             },
             {
                 "name": "Exedra.exe.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra.exe.sha256",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra.exe.sha256",
             },
             {
                 "name": "Exedra-linux-x86_64",
                 "size": 4096,
                 "digest": "sha256:" + "b" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-linux-x86_64",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra-linux-x86_64",
             },
             {
                 "name": "Exedra-linux-x86_64.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-linux-x86_64.sha256",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra-linux-x86_64.sha256",
             },
             {
                 "name": "Exedra-macos-arm64.zip",
                 "size": 5120,
                 "digest": "sha256:" + "c" * 64,
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip",
             },
             {
                 "name": "Exedra-macos-arm64.zip.sha256",
-                "browser_download_url": "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip.sha256",
+                "browser_download_url": "https://github.com/gonsalvo501/umbral/releases/download/v8.22.0/Exedra-macos-arm64.zip.sha256",
             },
         ],
     }
@@ -308,7 +308,7 @@ def test_download_bytes_retries_transient_error_and_reports_progress(monkeypatch
     events: list[tuple[int, int]] = []
     target = tmp_path / "Umbral-8.23.1.exe"
     sha = updater._download_bytes(
-        "https://github.com/sanjurjogon-crypto/umbral/releases/download/v8.23.1/Umbral.exe",
+        "https://github.com/gonsalvo501/umbral/releases/download/v8.23.1/Umbral.exe",
         target,
         len(payload),
         lambda done, total: events.append((done, total)),
@@ -332,7 +332,7 @@ def test_untrusted_asset_url_is_rejected(tmp_path: Path) -> None:
         size=2048,
         digest="",
         sha_url="",
-        page_url="https://github.com/sanjurjogon-crypto/umbral/releases/tag/v9.0.0",
+        page_url="https://github.com/gonsalvo501/umbral/releases/tag/v9.0.0",
         published_at="",
     )
     with pytest.raises(UpdateError):
@@ -348,12 +348,12 @@ def test_missing_sha_file_raises_update_error(monkeypatch, tmp_path: Path) -> No
         version="9.0.0",
         tag="v9.0.0",
         notes="",
-        asset_url="https://github.com/sanjurjogon-crypto/umbral/releases/download/v9.0.0/Umbral.exe",
+        asset_url="https://github.com/gonsalvo501/umbral/releases/download/v9.0.0/Umbral.exe",
         asset_name="Umbral.exe",
         size=2048,
         digest="",
-        sha_url="https://github.com/sanjurjogon-crypto/umbral/releases/download/v9.0.0/Umbral.exe.sha256",
-        page_url="https://github.com/sanjurjogon-crypto/umbral/releases/tag/v9.0.0",
+        sha_url="https://github.com/gonsalvo501/umbral/releases/download/v9.0.0/Umbral.exe.sha256",
+        page_url="https://github.com/gonsalvo501/umbral/releases/tag/v9.0.0",
         published_at="",
     )
     with pytest.raises(UpdateError):
